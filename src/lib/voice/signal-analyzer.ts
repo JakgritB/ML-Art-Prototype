@@ -13,8 +13,8 @@ export interface PitchEstimateOptions {
   readonly scratch?: Float32Array;
 }
 
-export const VOICE_MIC_GAIN_MIN = 0.5;
-export const VOICE_MIC_GAIN_MAX = 6.0;
+export const VOICE_MIC_GAIN_MIN = 0.3;
+export const VOICE_MIC_GAIN_MAX = 20.0;
 export const VOICE_MIC_GAIN_DEFAULT = 2.2;
 
 export interface VoiceSignalAnalyzerConfig {
@@ -75,11 +75,11 @@ export interface VoiceSignalAnalyzer {
 const DEFAULT_INITIAL_NOISE_FLOOR = 0.008;
 const DEFAULT_MIN_NOISE_FLOOR = 0.0025;
 const MAX_CALIBRATED_NOISE_FLOOR = 0.08;
-const AUTO_GAIN_TARGET_FLOOR = 0.025;
-const AUTO_GAIN_MIN = 0.6;
-const AUTO_GAIN_MAX = 3.5;
-const AUTO_GAIN_SILENT_DEFAULT = 2.2;
-const DEFAULT_NOISE_GATE_MULTIPLIER = 1.15;
+const AUTO_GAIN_TARGET_FLOOR = 0.015;
+const AUTO_GAIN_MIN = 0.3;
+const AUTO_GAIN_MAX = 14.0;
+const AUTO_GAIN_SILENT_DEFAULT = 8.0;
+const DEFAULT_NOISE_GATE_MULTIPLIER = 1.4;
 const DEFAULT_CALIBRATION_DURATION_MS = 1000;
 const DEFAULT_MIN_PITCH_HZ = 80;
 const DEFAULT_MAX_PITCH_HZ = 1000;
@@ -320,6 +320,7 @@ export function createVoiceSignalAnalyzer(
   let calibrationStartMs = 0;
   let calibrationDurationMs = defaultCalibrationDurationMs;
   let calibrationRmsSum = 0;
+  let calibrationRmsPeak = 0;
   let calibrationFrameCount = 0;
 
   return {
@@ -328,6 +329,7 @@ export function createVoiceSignalAnalyzer(
       calibrationStartMs = nowMs;
       calibrationDurationMs = Math.max(100, durationMs);
       calibrationRmsSum = 0;
+      calibrationRmsPeak = 0;
       calibrationFrameCount = 0;
     },
 
@@ -366,6 +368,7 @@ export function createVoiceSignalAnalyzer(
       lastClapMs = -Infinity;
       calibrating = false;
       calibrationRmsSum = 0;
+      calibrationRmsPeak = 0;
       calibrationFrameCount = 0;
     },
 
@@ -394,6 +397,9 @@ export function createVoiceSignalAnalyzer(
       if (calibrating) {
         const unGainedRms = computeRmsLevel(rawSamples);
         calibrationRmsSum += unGainedRms;
+        if (unGainedRms > calibrationRmsPeak) {
+          calibrationRmsPeak = unGainedRms;
+        }
         calibrationFrameCount += 1;
         const elapsed = Math.max(0, timestampMs - calibrationStartMs);
         calibrationProgress = clamp(elapsed / calibrationDurationMs, 0, 1);
@@ -403,18 +409,23 @@ export function createVoiceSignalAnalyzer(
             calibrationFrameCount > 0
               ? calibrationRmsSum / calibrationFrameCount
               : noiseFloorRms / Math.max(0.1, inputGain);
+          const effectiveUnGainedFloor = Math.max(
+            avgUnGainedFloor * 1.25,
+            calibrationRmsPeak * 0.95
+          );
 
-          // Auto-tune Mic Gain so ambient room noise sits near AUTO_GAIN_TARGET_FLOOR
-          // with generous headroom for whispers, speech, claps, and shouts.
+          // Auto-tune Mic Gain across both hot Windows AGC mics (0.3x–0.8x)
+          // and quiet iPad Safari MEMS mics (6x–14x) so ambient room noise sits
+          // cleanly below the gate while speech/claps/shouts have full dynamic range.
           const rawAutoGain =
-            avgUnGainedFloor < 0.003
+            avgUnGainedFloor < 0.0006
               ? AUTO_GAIN_SILENT_DEFAULT
               : AUTO_GAIN_TARGET_FLOOR / avgUnGainedFloor;
           inputGain =
             Math.round(clamp(rawAutoGain, AUTO_GAIN_MIN, AUTO_GAIN_MAX) * 10) / 10;
 
           noiseFloorRms = clamp(
-            avgUnGainedFloor * inputGain,
+            effectiveUnGainedFloor * inputGain,
             minNoiseFloorRms,
             MAX_CALIBRATED_NOISE_FLOOR
           );

@@ -282,12 +282,19 @@ describe('Voice Signal Analyzer — Hardware Sensor Seam', () => {
     expect(calibrated.noiseFloorRms).toBeLessThanOrEqual(0.08);
     expect(analyzer.getInputGain()).toBeLessThan(1.0);
 
-    // Calibration in a very quiet room auto-raises Mic Gain for better sensitivity
+    // Calibration on a very quiet iPad-like mic (~0.0017 RMS) auto-boosts Mic Gain strongly (6x–14x)
     analyzer.startCalibration(700, 100);
-    const veryQuietRoom = makePseudoNoiseBuffer(0.015, 31);
-    analyzer.analyzeFrame(veryQuietRoom, SAMPLE_RATE, 740);
-    analyzer.analyzeFrame(veryQuietRoom, SAMPLE_RATE, 820);
-    expect(analyzer.getInputGain()).toBeGreaterThanOrEqual(2.0);
+    const veryQuietIpadMic = makePseudoNoiseBuffer(0.003, 31);
+    analyzer.analyzeFrame(veryQuietIpadMic, SAMPLE_RATE, 740);
+    analyzer.analyzeFrame(veryQuietIpadMic, SAMPLE_RATE, 820);
+    expect(analyzer.getInputGain()).toBeGreaterThanOrEqual(6.0);
+    // And soft iPad speech (~0.008 raw RMS) now clearly registers after calibration
+    const softIpadSpeech = makeSineBuffer(220, 0.012);
+    let ipadFrame = analyzer.analyzeFrame(softIpadSpeech, SAMPLE_RATE, 900);
+    for (let i = 1; i <= 5; i += 1) {
+      ipadFrame = analyzer.analyzeFrame(softIpadSpeech, SAMPLE_RATE, 900 + i * 33);
+    }
+    expect(ipadFrame.smoothedLevel).toBeGreaterThan(0.35);
 
     // Lowering Mic Gain manually rescales noiseFloorRms proportionally instead of trapping speech below the old floor
     const floorBefore = analyzer.getNoiseFloorRms();
