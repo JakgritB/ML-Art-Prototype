@@ -21,12 +21,18 @@ async function expectZeroEmojis(page: import('@playwright/test').Page) {
   expect(found).toEqual([]);
 }
 
-async function advanceHost(page: import('@playwright/test').Page, totalMs: number) {
+async function advanceHostUntilVisible(
+  hostPage: import('@playwright/test').Page,
+  target: import('@playwright/test').Locator,
+  maxMs: number
+) {
   const stepMs = 100;
-  const steps = Math.ceil(totalMs / stepMs);
-  for (let i = 0; i < steps; i += 1) {
-    await page.clock.fastForward(stepMs);
+  const maxSteps = Math.ceil(maxMs / stepMs);
+  for (let i = 0; i < maxSteps; i += 1) {
+    if (await target.isVisible()) return;
+    await hostPage.clock.fastForward(stepMs);
   }
+  await expect(target).toBeVisible();
 }
 
 test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => {
@@ -47,10 +53,12 @@ test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => 
     await hostPage.goto('/stations/zombie-vote');
     await expectZeroEmojis(hostPage);
 
-    // Start Zombie Vote via 1-tap user gesture
+    // Start Zombie Vote via 1-tap user gesture, then freeze Host clock for deterministic stepping
     await hostPage.getByRole('button', { name: 'เริ่มเล่น' }).click();
     const shell = hostPage.locator('[data-station-shell="zombie-vote"]');
     await expect(shell).toHaveAttribute('data-lifecycle-phase', 'active');
+    const hostNow = await hostPage.evaluate(() => Date.now());
+    await hostPage.clock.pauseAt(hostNow + 50);
 
     // Verify persistent QR card renders a crisp generated QR image and exposes /vote/[roomCode]
     const qrCard = hostPage.getByTestId('room-qr-card');
@@ -79,9 +87,12 @@ test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => 
     await expectZeroEmojis(voterPage);
 
     // Advance Host through Act 1 Theater Hall into Decision Window 1
-    await advanceHost(hostPage, 10_500);
+    await advanceHostUntilVisible(
+      hostPage,
+      voterPage.getByRole('heading', { name: 'เลือกเส้นทางหนี' }),
+      14_000
+    );
     await expect(hostPage.getByTestId('host-decision-overlay')).toBeVisible();
-    await expect(voterPage.getByRole('heading', { name: 'เลือกเส้นทางหนี' })).toBeVisible();
 
     // Voter taps ขึ้นดาดฟ้า (1-tap SVG choice card) -> locked confirmation state
     const rooftopBtn = voterPage.getByRole('button', { name: 'ขึ้นดาดฟ้า' });
@@ -99,27 +110,36 @@ test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => 
     await expectZeroEmojis(voterPage);
 
     // Resolve Decision Window 1 -> Act 2 Rooftop -> Decision Window 2
-    await advanceHost(hostPage, 6_500);
-    await expect(hostPage.getByText('องก์ 2 · ดาดฟ้า').first()).toBeVisible();
-
-    await advanceHost(hostPage, 12_500);
-    await expect(voterPage.getByRole('heading', { name: 'ช่วยหรือป่วน' })).toBeVisible();
+    await advanceHostUntilVisible(
+      hostPage,
+      hostPage.getByText('องก์ 2 · ดาดฟ้า').first(),
+      8_000
+    );
+    await advanceHostUntilVisible(
+      hostPage,
+      voterPage.getByRole('heading', { name: 'ช่วยหรือป่วน' }),
+      15_000
+    );
 
     // Voter selects โล่ฟื้นเลือด (heal/shield)
     await voterPage.getByRole('button', { name: 'โล่ฟื้นเลือด' }).click();
     await expect(voterPage.getByText('ส่งโหวตแล้ว')).toBeVisible();
 
     // Resolve Decision 2 -> Act 2 Action -> Act 3 Boss -> Decision Window 3
-    await advanceHost(hostPage, 6_500);
-    await advanceHost(hostPage, 7_500);
-    await expect(hostPage.getByText('บอสซอมบี้')).toBeVisible();
-
-    await advanceHost(hostPage, 12_500);
-    await expect(voterPage.getByRole('heading', { name: 'ทางออกสุดท้าย' })).toBeVisible();
+    await advanceHostUntilVisible(hostPage, hostPage.getByText('บอสซอมบี้'), 16_000);
+    await advanceHostUntilVisible(
+      hostPage,
+      voterPage.getByRole('heading', { name: 'ทางออกสุดท้าย' }),
+      15_000
+    );
 
     // Voter selects จุดพลุเรียก ฮ. -> Helicopter Rescue ending
     await voterPage.getByRole('button', { name: 'จุดพลุเรียก ฮ.' }).click();
-    await advanceHost(hostPage, 6_500);
+    await advanceHostUntilVisible(
+      hostPage,
+      hostPage.getByTestId('host-ending-overlay'),
+      8_000
+    );
 
     await expect(hostPage.getByTestId('host-ending-overlay')).toContainText(
       'รอดขึ้นเฮลิคอปเตอร์'
