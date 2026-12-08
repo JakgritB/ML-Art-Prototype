@@ -582,7 +582,7 @@ export function RebelShadowStation({
   );
 
   const renderTopBarExtras = (ctx: StationRenderContext) => {
-    if (ctx.displayMode !== 'ipad') return null;
+    if (ctx.phase !== 'active') return null;
     return (
       <button
         type="button"
@@ -933,7 +933,7 @@ function RebelShadowStage({
         playsInline
         muted
         aria-hidden="true"
-        className="pointer-events-none fixed h-px w-px opacity-0"
+        className="pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]"
       />
       <canvas
         ref={(node) => {

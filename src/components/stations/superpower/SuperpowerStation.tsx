@@ -86,7 +86,7 @@ function Stage({ context, canvasRef, videoRef, modeRef, calibrationRef, blackout
 
   return <div className="relative h-full w-full bg-black">
     <canvas ref={canvasRef} data-testid="superpower-stage-canvas" className="block h-full w-full" />
-    <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed -left-[9999px] h-px w-px opacity-0" />
+    <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]" />
   </div>;
 }
 

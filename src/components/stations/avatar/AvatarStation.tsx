@@ -305,7 +305,7 @@ function AvatarStageRuntime({
         className={
           showPip
             ? 'pointer-events-none absolute inset-0 overflow-hidden bg-black'
-            : 'pointer-events-none fixed top-0 -left-[9999px] h-px w-px overflow-hidden opacity-0'
+            : 'pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 overflow-hidden opacity-[0.001]'
         }
       >
         <div className={showPip ? 'relative h-full w-full' : 'h-px w-px'}>

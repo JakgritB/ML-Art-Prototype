@@ -659,12 +659,12 @@ export function VoiceStation({
       bottomBar={(ctx) =>
         ctx.phase === 'active' ? (
           <div className="flex items-center gap-2.5 rounded-full border border-white/12 bg-black/65 px-2.5 py-2 backdrop-blur-xl">
-            {ctx.displayMode === 'ipad' && <button type="button" aria-label="สลับกล้อง" className="rounded-full p-2 text-zinc-200" onClick={() => {
+            <button type="button" aria-label="สลับกล้อง" className="rounded-full p-2 text-zinc-200" onClick={() => {
               const camera = previewCameraRef.current;
               const session = ctx.session;
               if (!camera || !session) return;
               void camera.toggleFacingMode({ session, video: previewVideoRef.current }).then(result => setPreviewFacing(result.facingMode)).catch(error => { if (!session.signal.aborted) session.reportError(error); });
-            }}><SwitchCamera className="h-5 w-5" aria-hidden="true" /></button>}
+            }}><SwitchCamera className="h-5 w-5" aria-hidden="true" /></button>
             <button
               type="button"
               onClick={handleCalibrate}
@@ -956,7 +956,7 @@ function VoiceStage({
 
   return (
     <div className="relative h-full w-full bg-black">
-      <video ref={previewVideoRef} autoPlay playsInline muted aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${previewFacing === 'user' ? '-scale-x-100' : ''} ${context.displayMode === 'ipad' && context.phase === 'active' ? '' : 'invisible'}`} />
+      <video ref={previewVideoRef} autoPlay playsInline muted aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${previewFacing === 'user' ? '-scale-x-100' : ''} ${context.displayMode === 'ipad' && context.phase === 'active' ? '' : '-z-10 opacity-[0.001]'}`} />
       <canvas
         ref={(node) => {
           canvasRef.current = node;

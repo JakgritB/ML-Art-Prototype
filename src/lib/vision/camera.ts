@@ -263,11 +263,20 @@ export function createCameraController(
     if (currentVideo) {
       prepareCameraVideoElement(currentVideo);
       currentVideo.srcObject = stream;
+      const playVideo = () => {
+        if (typeof currentVideo?.play === 'function') {
+          void Promise.resolve(currentVideo.play()).catch(() => {});
+        }
+      };
       if (typeof currentVideo.play === 'function') {
         try {
           await currentVideo.play();
         } catch {
-          // Ignore benign autoplay/interrupted play rejections during fast switches.
+          // iPadOS Safari can reject play() briefly during stream switch until metadata arrives.
+          const el = currentVideo as unknown as HTMLVideoElement;
+          if (typeof el.addEventListener === 'function') {
+            el.addEventListener('loadedmetadata', playVideo, { once: true });
+          }
         }
       }
     }

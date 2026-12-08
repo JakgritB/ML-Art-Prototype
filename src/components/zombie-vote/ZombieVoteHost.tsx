@@ -584,7 +584,7 @@ export function ZombieVoteHost({
 
   const topBarExtras = (context: StationRenderContext) => (
     <div className="flex items-center gap-2">
-      {context.displayMode === 'ipad' && context.phase === 'active' && <button type="button" aria-label="สลับกล้อง" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-black/55 text-zinc-200" onClick={() => {
+      {context.phase === 'active' && <button type="button" aria-label="สลับกล้อง" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-black/55 text-zinc-200" onClick={() => {
         const session = context.session;
         const camera = cameraRef.current;
         if (!session || !camera) return;
@@ -822,7 +822,7 @@ function HostStageSurface({
 
   return (
     <div className="relative h-full w-full">
-      <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed -left-[9999px] h-px w-px opacity-0" />
+      <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]" />
       <canvas
         ref={(node) => {
           canvasRef.current = node;
