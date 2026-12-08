@@ -1,5 +1,5 @@
-import { StationPlaceholder } from '@/components/station/StationPlaceholder';
+import { RebelShadowStation } from '@/components/stations/rebel-shadow/RebelShadowStation';
 
 export default function RebelShadowStationPage() {
-  return <StationPlaceholder stationId="rebel-shadow" />;
+  return <RebelShadowStation />;
 }
