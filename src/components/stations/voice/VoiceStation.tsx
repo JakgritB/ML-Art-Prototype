@@ -613,6 +613,9 @@ export function VoiceStation({
 
         if (shouldCommitHud) {
           lastHudCommitMsRef.current = nowMs;
+          if (analysis.calibrationProgress === 1) {
+            setMicGain(analyzerRef.current.getInputGain());
+          }
           setHud({
             smoothedLevel: analysis.smoothedLevel,
             auroraHue: analysis.auroraHue,

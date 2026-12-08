@@ -274,14 +274,22 @@ describe('Voice Signal Analyzer — Hardware Sensor Seam', () => {
     expect(speechFrame.smoothedLevel).toBeGreaterThan(0.2);
     expect(speechFrame.pitchHz).not.toBeNull();
 
-    // Calibration in a noisy room caps noiseFloorRms so louder voices still register
+    // Calibration in a noisy room auto-lowers Mic Gain and caps noiseFloorRms so louder voices still register
     analyzer.startCalibration(500, 100);
     const loudRoom = makePseudoNoiseBuffer(0.18, 19);
     analyzer.analyzeFrame(loudRoom, SAMPLE_RATE, 540);
     const calibrated = analyzer.analyzeFrame(loudRoom, SAMPLE_RATE, 620);
     expect(calibrated.noiseFloorRms).toBeLessThanOrEqual(0.08);
+    expect(analyzer.getInputGain()).toBeLessThan(1.0);
 
-    // Lowering Mic Gain rescales noiseFloorRms proportionally instead of trapping speech below the old floor
+    // Calibration in a very quiet room auto-raises Mic Gain for better sensitivity
+    analyzer.startCalibration(700, 100);
+    const veryQuietRoom = makePseudoNoiseBuffer(0.015, 31);
+    analyzer.analyzeFrame(veryQuietRoom, SAMPLE_RATE, 740);
+    analyzer.analyzeFrame(veryQuietRoom, SAMPLE_RATE, 820);
+    expect(analyzer.getInputGain()).toBeGreaterThanOrEqual(2.0);
+
+    // Lowering Mic Gain manually rescales noiseFloorRms proportionally instead of trapping speech below the old floor
     const floorBefore = analyzer.getNoiseFloorRms();
     analyzer.setInputGain(1.0);
     expect(analyzer.getNoiseFloorRms()).toBeLessThan(floorBefore);

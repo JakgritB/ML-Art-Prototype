@@ -75,6 +75,10 @@ export interface VoiceSignalAnalyzer {
 const DEFAULT_INITIAL_NOISE_FLOOR = 0.008;
 const DEFAULT_MIN_NOISE_FLOOR = 0.0025;
 const MAX_CALIBRATED_NOISE_FLOOR = 0.08;
+const AUTO_GAIN_TARGET_FLOOR = 0.025;
+const AUTO_GAIN_MIN = 0.6;
+const AUTO_GAIN_MAX = 3.5;
+const AUTO_GAIN_SILENT_DEFAULT = 2.2;
 const DEFAULT_NOISE_GATE_MULTIPLIER = 1.15;
 const DEFAULT_CALIBRATION_DURATION_MS = 1000;
 const DEFAULT_MIN_PITCH_HZ = 80;
@@ -388,18 +392,29 @@ export function createVoiceSignalAnalyzer(
 
       let calibrationProgress = 0;
       if (calibrating) {
-        calibrationRmsSum += rawRms;
+        const unGainedRms = computeRmsLevel(rawSamples);
+        calibrationRmsSum += unGainedRms;
         calibrationFrameCount += 1;
         const elapsed = Math.max(0, timestampMs - calibrationStartMs);
         calibrationProgress = clamp(elapsed / calibrationDurationMs, 0, 1);
 
         if (elapsed >= calibrationDurationMs) {
-          const avgFloor =
+          const avgUnGainedFloor =
             calibrationFrameCount > 0
               ? calibrationRmsSum / calibrationFrameCount
-              : noiseFloorRms;
+              : noiseFloorRms / Math.max(0.1, inputGain);
+
+          // Auto-tune Mic Gain so ambient room noise sits near AUTO_GAIN_TARGET_FLOOR
+          // with generous headroom for whispers, speech, claps, and shouts.
+          const rawAutoGain =
+            avgUnGainedFloor < 0.003
+              ? AUTO_GAIN_SILENT_DEFAULT
+              : AUTO_GAIN_TARGET_FLOOR / avgUnGainedFloor;
+          inputGain =
+            Math.round(clamp(rawAutoGain, AUTO_GAIN_MIN, AUTO_GAIN_MAX) * 10) / 10;
+
           noiseFloorRms = clamp(
-            avgFloor,
+            avgUnGainedFloor * inputGain,
             minNoiseFloorRms,
             MAX_CALIBRATED_NOISE_FLOOR
           );
