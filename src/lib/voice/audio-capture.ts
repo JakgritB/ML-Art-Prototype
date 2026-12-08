@@ -48,11 +48,38 @@ export interface VoiceAudioCaptureHandle {
 
 export interface OpenVoiceAudioCaptureOptions {
   readonly fftSize?: number;
+  readonly deviceId?: string;
   readonly session?: StationSessionHandle | null;
   readonly mediaDevices?: MediaDevicesLike | null;
   readonly createAudioContext?: () => VoiceAudioContextLike;
   readonly audioSession?: VoiceAudioSessionLike | null;
   readonly isSecureContext?: boolean;
+}
+
+export interface AudioInputDeviceOption {
+  readonly deviceId: string;
+  readonly label: string;
+}
+
+export async function listAudioInputDevices(): Promise<readonly AudioInputDeviceOption[]> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.enumerateDevices !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+      .filter((d) => d.kind === 'audioinput' && d.deviceId)
+      .map((d, index) => ({
+        deviceId: d.deviceId,
+        label: d.label?.trim() || `ไมโครโฟน ${index + 1}`,
+      }));
+  } catch {
+    return [];
+  }
 }
 
 const DEFAULT_FFT_SIZE = 2048;
@@ -136,6 +163,7 @@ export async function openVoiceAudioCapture(
 ): Promise<VoiceAudioCaptureHandle> {
   const {
     fftSize = DEFAULT_FFT_SIZE,
+    deviceId,
     session = null,
     createAudioContext = defaultCreateAudioContext,
   } = options;
@@ -172,13 +200,15 @@ export async function openVoiceAudioCapture(
     }
 
     try {
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: { ideal: false },
+        noiseSuppression: { ideal: false },
+        autoGainControl: { ideal: false },
+        ...(deviceId ? { deviceId: { ideal: deviceId } } : {}),
+      };
       stream = await mediaDevices.getUserMedia({
         video: false,
-        audio: {
-          echoCancellation: { ideal: false },
-          noiseSuppression: { ideal: false },
-          autoGainControl: { ideal: false },
-        },
+        audio: audioConstraints,
       });
     } catch (err) {
       if (!isRecoverableConstraintError(err)) {
@@ -192,6 +222,10 @@ export async function openVoiceAudioCapture(
         video: false,
         audio: true,
       });
+    }
+
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
     }
 
     if (session?.signal.aborted) {

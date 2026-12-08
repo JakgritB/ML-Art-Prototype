@@ -326,4 +326,32 @@ describe('Superpower Gesture Classifier — Hardware Sensor Seam', () => {
     expect(lateOpen.activeGesture).toBe('open-palm');
     expect(lateOpen.burstTriggered).toBe(false);
   });
+
+  it('tracks 4–6 concurrent hands across multiple performers and forms multiple disjoint Lightning Arc pairs plus solo orbs', () => {
+    // 2 performers (4 open palms): left performer (0.15, 0.30) and right performer (0.70, 0.85)
+    const fourOpenPalms = [
+      openPalmHand({ centerX: 0.15, centerY: 0.5 }),
+      openPalmHand({ centerX: 0.32, centerY: 0.5 }),
+      openPalmHand({ centerX: 0.68, centerY: 0.5 }),
+      openPalmHand({ centerX: 0.85, centerY: 0.5 }),
+    ];
+    const fourResult = classifyRawGesture(fourOpenPalms);
+    expect(fourResult.gesture).toBe('two-hand-arc');
+    expect(fourResult.handCount).toBe(4);
+    expect(fourResult.arcPairs).toHaveLength(2);
+    expect(fourResult.activeHands.filter((h) => h.inArc)).toHaveLength(4);
+
+    // 3 open palms + 1 pointing finger: 1 arc pair + 1 solo open palm + 1 index-point
+    const mixedFour = [
+      openPalmHand({ centerX: 0.2, centerY: 0.5 }),
+      openPalmHand({ centerX: 0.36, centerY: 0.5 }),
+      openPalmHand({ centerX: 0.8, centerY: 0.45 }),
+      indexPointHand({ centerX: 0.6, centerY: 0.35 }),
+    ];
+    const mixedResult = classifyRawGesture(mixedFour);
+    expect(mixedResult.gesture).toBe('two-hand-arc');
+    expect(mixedResult.arcPairs).toHaveLength(1);
+    expect(mixedResult.activeHands.filter((h) => h.pose === 'open-palm' && !h.inArc)).toHaveLength(1);
+    expect(mixedResult.activeHands.filter((h) => h.pose === 'index-point')).toHaveLength(1);
+  });
 });

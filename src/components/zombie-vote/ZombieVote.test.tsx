@@ -10,6 +10,7 @@ import { ZombieVoteHost } from './ZombieVoteHost';
 const cameraToggle = vi.hoisted(() => vi.fn(async () => ({})));
 const cameraStop = vi.hoisted(() => vi.fn());
 const poseClose = vi.hoisted(() => vi.fn());
+const segmenterClose = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/vision/camera', () => ({
   createCameraController: () => ({
     open: async () => ({}),
@@ -25,6 +26,11 @@ vi.mock('@/lib/vision/mediapipe', () => ({
     opts?.session?.registerCloseable({ close: poseClose });
     return { task: { detectForVideo: () => ({ landmarks: [] }) }, close: poseClose };
   },
+  createImageSegmenter: async (opts?: { session?: { registerCloseable: (c: { close: () => void }) => void } }) => {
+    opts?.session?.registerCloseable({ close: segmenterClose });
+    return { task: { segmentForVideo: vi.fn(), close: segmenterClose }, close: segmenterClose };
+  },
+  runSegmenterFrameSafely: vi.fn(() => ({ hadMask: false, masksClosed: 0 })),
   createMonotonicTimestamp: () => (time: number) => time,
 }));
 
@@ -32,6 +38,7 @@ beforeEach(() => {
   cameraToggle.mockClear();
   cameraStop.mockClear();
   poseClose.mockClear();
+  segmenterClose.mockClear();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
@@ -129,25 +136,33 @@ describe('Zombie Vote UI — App Shell & Room Transport Seams', () => {
         screen.getByRole('button', { name: 'เปิดเสียงเอฟเฟกต์' })
       ).toBeInTheDocument();
 
-      // Switch to Projector Mode -> pure black backdrop, no Actor Blackout Mask in calibration
+      // In Camera Mode, Station Settings exposes the virtual stage backdrop toggle
+      await user.click(screen.getByRole('button', { name: /ตั้งค่าสเตชัน/i }));
+      expect(
+        screen.getByRole('switch', { name: /ฉากหลังเวทีจำลอง/i })
+      ).toHaveAttribute('aria-checked', 'true');
+      await user.click(screen.getByRole('button', { name: /ปิดตั้งค่าสเตชัน/i }));
+
+      // Switch to Projector Mode -> pure black backdrop, Actor Blackout Mask toggle is available in Station Settings
       await user.click(screen.getByRole('button', { name: /Projector Mode/i }));
       expect(shell).toHaveAttribute('data-display-mode', 'projector');
       expect(shell).toHaveStyle({ backgroundColor: '#000000' });
 
       await user.keyboard('h');
       expect(
-        screen.getByRole('dialog', { name: /Projector Calibration/i })
+        screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('switch', { name: /Actor Blackout Mask/i })
-      ).not.toBeInTheDocument();
+        screen.getByRole('switch', { name: /Actor Blackout Mask/i })
+      ).toHaveAttribute('aria-checked', 'true');
       assertDomHasNoEmojis(container, 'ZombieVoteHost projector');
 
-      // Unmount triggers strict teardown including AudioContext.close(), camera.stop(), and PoseLandmarker.close()
+      // Unmount triggers strict teardown including AudioContext.close(), camera.stop(), PoseLandmarker.close(), and ImageSegmenter.close()
       unmount();
       expect(audioClose).toHaveBeenCalledTimes(1);
       expect(cameraStop).toHaveBeenCalled();
       expect(poseClose).toHaveBeenCalled();
+      expect(segmenterClose).toHaveBeenCalled();
       expect(coordinator.getActiveStationId()).toBeNull();
     } finally {
       Object.defineProperty(window, 'AudioContext', {

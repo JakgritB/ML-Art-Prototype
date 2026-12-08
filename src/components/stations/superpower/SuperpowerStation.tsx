@@ -12,8 +12,12 @@ import { createSuperpowerSfx, type SuperpowerSfxController, type SuperpowerAudio
 import { computeCoverDrawRect, createAdaptivePerformanceGuard, createSuperpowerVfxEngine } from '@/lib/superpower/vfx-engine';
 import { createActorBlackoutPipeline, shouldApplyActorBlackoutMask, type ActorBlackoutPipeline, type MaskCanvasSurface } from '@/lib/vision/actor-blackout-mask';
 import { createCameraController, getCameraDefaultsForDisplayMode, type CameraController, type MediaDevicesLike } from '@/lib/vision/camera';
-import { createHandLandmarker, createImageSegmenter, createMonotonicTimestamp, type VisionDelegate, type VisionRuntimeBackend } from '@/lib/vision/mediapipe';
+import { createHandLandmarker, createImageSegmenter, createMonotonicTimestamp, type HandLandmarkerLike, type ManagedVisionTask, type VisionDelegate, type VisionRuntimeBackend } from '@/lib/vision/mediapipe';
 import { GesturePoseIcon, SUPERPOWER_GESTURE_INDICATORS } from './GesturePoseIcons';
+
+export type SuperpowerMaxHands = 2 | 4 | 6;
+export const SUPERPOWER_MAX_HANDS_OPTIONS: readonly SuperpowerMaxHands[] = [2, 4, 6];
+export const DEFAULT_SUPERPOWER_MAX_HANDS: SuperpowerMaxHands = 4;
 
 export interface SuperpowerStationProps {
   coordinator?: StationCoordinator;
@@ -93,14 +97,46 @@ export function SuperpowerStation({ coordinator, mediaDevices, isSecureContext, 
   const cameraRef = useRef<CameraController | null>(null);
   const blackoutRef = useRef<ActorBlackoutPipeline | null>(null);
   const audioRef = useRef<SuperpowerSfxController | null>(null);
+  const handsTaskRef = useRef<ManagedVisionTask<HandLandmarkerLike> | null>(null);
+  const activeSessionRef = useRef<StationSessionHandle | null>(null);
+  const handInitVersionRef = useRef(0);
   const modeRef = useRef<DisplayMode>('ipad');
   const calibrationRef = useRef<ProjectorCalibration>({ blackoutMaskEnabled: station.defaultBlackoutEnabled, blackoutPaddingPx: 12, mirror: true, fullscreen: false });
   const facingRef = useRef<PreferredFacingMode>('user');
   const mutedRef = useRef(false);
+  const maxHandsRef = useRef<SuperpowerMaxHands>(DEFAULT_SUPERPOWER_MAX_HANDS);
   const [facing, setFacingState] = useState<PreferredFacingMode>('user');
   const [muted, setMuted] = useState(false);
   const [gesture, setGesture] = useState<SuperpowerGesture>('none');
+  const [maxHands, setMaxHandsState] = useState<SuperpowerMaxHands>(DEFAULT_SUPERPOWER_MAX_HANDS);
   const setFacing = useCallback((value: PreferredFacingMode) => { facingRef.current = value; setFacingState(value); }, []);
+  const handleMaxHandsChange = useCallback(async (nextMaxHands: SuperpowerMaxHands) => {
+    if (maxHandsRef.current === nextMaxHands) return;
+    maxHandsRef.current = nextMaxHands;
+    setMaxHandsState(nextMaxHands);
+    const session = activeSessionRef.current;
+    if (!session || session.signal.aborted) return;
+    const version = ++handInitVersionRef.current;
+    const previousTask = handsTaskRef.current;
+    handsTaskRef.current = null;
+    previousTask?.close();
+    try {
+      const recreated = await createHandLandmarker({
+        session,
+        backend: visionBackend,
+        preferredDelegate,
+        allowCpuFallback: true,
+        numHands: nextMaxHands,
+      });
+      if (session.signal.aborted || handInitVersionRef.current !== version) {
+        recreated.close();
+        return;
+      }
+      handsTaskRef.current = recreated;
+    } catch (error) {
+      if (!session.signal.aborted) session.reportError(error);
+    }
+  }, [preferredDelegate, visionBackend]);
   const getCamera = useCallback(() => {
     if (!cameraRef.current) cameraRef.current = createCameraController({ video: videoRef.current, mediaDevices, isSecureContext, initialFacingMode: facingRef.current });
     else cameraRef.current.setVideoElement(videoRef.current);
@@ -108,13 +144,24 @@ export function SuperpowerStation({ coordinator, mediaDevices, isSecureContext, 
   }, [mediaDevices, isSecureContext]);
 
   const start = useCallback(async (session: StationSessionHandle) => {
+    activeSessionRef.current = session;
+    const initVersion = ++handInitVersionRef.current;
     const audio = createSuperpowerSfx({ session, initialMuted: mutedRef.current, createAudioContext });
     audioRef.current = audio;
     session.registerTeardown(() => { audio.dispose(); if (audioRef.current === audio) audioRef.current = null; });
     const targetFacing = modeRef.current === 'projector' ? 'environment' : facingRef.current;
     const opened = await getCamera().open(targetFacing, { session, video: videoRef.current });
     setFacing(opened.facingMode);
-    const hands = await createHandLandmarker({ session, backend: visionBackend, preferredDelegate, allowCpuFallback: true, numHands: 2 });
+    const hands = await createHandLandmarker({ session, backend: visionBackend, preferredDelegate, allowCpuFallback: true, numHands: maxHandsRef.current });
+    if (session.signal.aborted) {
+      hands.close();
+      return;
+    }
+    if (handInitVersionRef.current !== initVersion) {
+      hands.close();
+    } else {
+      handsTaskRef.current = hands;
+    }
     const classifier = createGestureClassifier();
     const engine = createSuperpowerVfxEngine();
     const renderer = createSuperpowerRenderer({ createSprite: createGlowSprite });
@@ -137,10 +184,11 @@ export function SuperpowerStation({ coordinator, mediaDevices, isSecureContext, 
           const mode = modeRef.current, calibration = calibrationRef.current;
           const mirror = mode === 'ipad' ? facingRef.current === 'user' : calibration.mirror;
           const profile = performanceGuard.getProfile();
-          if (video.currentTime !== lastVideoTime && now - lastInference >= profile.minInferenceIntervalMs) {
+          const activeHandsTask = handsTaskRef.current;
+          if (activeHandsTask && video.currentTime !== lastVideoTime && now - lastInference >= profile.minInferenceIntervalMs) {
             lastVideoTime = video.currentTime; lastInference = now;
             const started = performance.now();
-            const result = hands.task.detectForVideo(video, timestamp(now));
+            const result = activeHandsTask.task.detectForVideo(video, timestamp(now));
             const frame = classifier.update(result.landmarks ?? [], now);
             engine.applyGestureFrame(frame, { width, height, drawRect, mirror });
             if (frame.activeGesture !== lastGesture) {
@@ -180,10 +228,44 @@ export function SuperpowerStation({ coordinator, mediaDevices, isSecureContext, 
       } catch (error) { session.reportError(error); }
     };
     frameId = window.requestAnimationFrame(loop);
-    session.registerTeardown(() => { running = false; window.cancelAnimationFrame(frameId); classifier.reset(); engine.reset(); renderer.dispose(); setGesture('none'); });
+    session.registerTeardown(() => {
+      running = false;
+      window.cancelAnimationFrame(frameId);
+      if (activeSessionRef.current === session) activeSessionRef.current = null;
+      handsTaskRef.current?.close();
+      handsTaskRef.current = null;
+      classifier.reset();
+      engine.reset();
+      renderer.dispose();
+      setGesture('none');
+    });
   }, [getCamera, preferredDelegate, setFacing, visionBackend, createAudioContext, createGlowSprite]);
 
-  return <StationShell station={station} coordinator={coordinator} onStart={start} bottomBar={context =>
+  return <StationShell station={station} coordinator={coordinator} onStart={start} settingsExtras={() => (
+    <div className="space-y-2 border-t border-white/10 pt-3">
+      <div className="flex items-center justify-between text-xs text-zinc-300">
+        <span>จำนวนมือที่ตรวจจับ</span>
+        <span className="font-mono text-zinc-400">{maxHands} มือ</span>
+      </div>
+      <div role="group" aria-label="จำนวนมือที่ตรวจจับ" className="grid grid-cols-3 gap-1.5">
+        {SUPERPOWER_MAX_HANDS_OPTIONS.map((count) => (
+          <button
+            key={count}
+            type="button"
+            aria-pressed={maxHands === count}
+            onClick={() => void handleMaxHandsChange(count)}
+            className={`rounded-xl border px-2.5 py-2 text-xs font-medium transition ${
+              maxHands === count
+                ? 'border-sky-400/70 bg-sky-500/20 text-white'
+                : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+            }`}
+          >
+            {count} มือ
+          </button>
+        ))}
+      </div>
+    </div>
+  )} bottomBar={context =>
     <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/65 p-2 backdrop-blur-md">
       <div role="list" aria-label="ตัวบอกท่าทางพลังพิเศษ" className="flex gap-1">
         {SUPERPOWER_GESTURE_INDICATORS.map(item => <div key={item.gesture} role="listitem" aria-label={item.ariaLabel} data-gesture={item.gesture} data-active={gesture === item.gesture} className={`rounded-full border p-2 ${gesture === item.gesture ? item.accentClass : 'border-transparent text-zinc-500'}`}><GesturePoseIcon gesture={item.gesture} className="h-5 w-5" /></div>)}

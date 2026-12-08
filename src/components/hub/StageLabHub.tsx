@@ -20,7 +20,7 @@ export function StageLabHub() {
               className="inline-flex h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]"
             />
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              Stage Lab
+              Puppydoo Puppa
             </h1>
           </div>
           <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium tracking-[0.18em] text-zinc-400 uppercase">

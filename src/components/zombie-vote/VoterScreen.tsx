@@ -298,7 +298,7 @@ export function VoterScreen({
 
       {/* Silent Footer Cue */}
       <footer className="mx-auto w-full max-w-md text-center text-[11px] font-medium tracking-[0.16em] text-zinc-500 uppercase">
-        STAGE LAB
+        PUPPYDOO PUPPA
       </footer>
     </main>
   );

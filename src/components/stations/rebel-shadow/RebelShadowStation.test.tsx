@@ -348,7 +348,7 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
 
       await user.keyboard('h');
       expect(
-        screen.getByRole('dialog', { name: /Projector Calibration/i })
+        screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })
       ).toBeInTheDocument();
       assertDomHasNoEmojis(container, 'RebelShadowStation Projector Mode');
 
@@ -431,13 +431,18 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
     await user.keyboard('h');
 
     const scaleSlider = screen.getByRole('slider', { name: /ขนาดเงา/i });
-    const offsetSlider = screen.getByRole('slider', { name: /ตำแหน่งเงา/i });
+    const offsetXSlider = screen.getByRole('slider', { name: /^ตำแหน่งเงา$/i });
+    const offsetYSlider = screen.getByRole('slider', { name: /ตำแหน่งเงา Y/i });
     expect(Number((scaleSlider as HTMLInputElement).value)).toBeGreaterThan(1);
-    expect(offsetSlider).toHaveValue('0');
+    expect(scaleSlider).toHaveAttribute('max', '3');
+    expect(offsetXSlider).toHaveValue('0');
+    expect(offsetYSlider).toHaveValue('0');
 
-    fireEvent.change(scaleSlider, { target: { value: '1.6' } });
-    fireEvent.change(offsetSlider, { target: { value: '0.2' } });
-    expect(scaleSlider).toHaveValue('1.6');
-    expect(offsetSlider).toHaveValue('0.2');
+    fireEvent.change(scaleSlider, { target: { value: '2.4' } });
+    fireEvent.change(offsetXSlider, { target: { value: '0.2' } });
+    fireEvent.change(offsetYSlider, { target: { value: '-0.15' } });
+    expect(scaleSlider).toHaveValue('2.4');
+    expect(offsetXSlider).toHaveValue('0.2');
+    expect(offsetYSlider).toHaveValue('-0.15');
   });
 });

@@ -800,7 +800,7 @@ export function IpadCheckDashboard({
               className="inline-flex h-10 items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-sm font-medium text-zinc-100 transition hover:border-white/25 hover:bg-white/10"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Stage Lab</span>
+              <span>Puppydoo Puppa</span>
             </Link>
             <div className="flex flex-col">
               <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">

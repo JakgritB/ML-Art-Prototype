@@ -31,8 +31,8 @@ export const STATIONS: readonly StationDefinition[] = [
     startActionLabel: 'เริ่มเล่น',
     startKind: 'play',
     supportsCamera: true,
-    supportsBlackout: false,
-    defaultBlackoutEnabled: false,
+    supportsBlackout: true,
+    defaultBlackoutEnabled: true,
     accentHex: '#ef4444',
     playHintsTh: [
       'สแกน QR จากมือถือผู้ชมเพื่อร่วมโหวตเส้นทางเรื่องและสกิลในแต่ละองก์',

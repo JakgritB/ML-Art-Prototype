@@ -18,7 +18,7 @@ const notoSansThai = Noto_Sans_Thai({
 });
 
 export const metadata: Metadata = {
-  title: 'Stage Lab',
+  title: 'Puppydoo Puppa',
   description: 'Interactive performing arts stage technology prototype.',
 };
 

@@ -88,6 +88,10 @@ export interface SuperpowerVfxState {
   readonly trail: readonly TrailNode[];
   readonly shockwaves: readonly ShockwaveRing[];
   readonly lightningBolts: readonly LightningBolt[];
+  readonly arcEndpoints?: readonly Point2D[];
+  readonly extraOrbs?: readonly Point2D[];
+  readonly extraIndexTips?: readonly Point2D[];
+  readonly extraFistPalms?: readonly Point2D[];
   readonly particles: readonly VfxParticle[];
   readonly screenFlash: number;
   readonly burstHighlightMs: number;
@@ -314,6 +318,10 @@ export function createSuperpowerVfxEngine(
   let trail: TrailNode[] = [];
   let shockwaves: ShockwaveRing[] = [];
   let lightningBolts: LightningBolt[] = [];
+  let targetArcPairs: { first: Point2D; second: Point2D }[] = [];
+  let extraOrbs: Point2D[] = [];
+  let extraIndexTips: Point2D[] = [];
+  let extraFistPalms: Point2D[] = [];
 
   const generateBoltPoints = (
     start: Point2D,
@@ -346,29 +354,43 @@ export function createSuperpowerVfxEngine(
     return points;
   };
 
-  const regenerateLightningBolts = (start: Point2D, end: Point2D) => {
-    const distance = Math.hypot(end.x - start.x, end.y - start.y);
-    const segments = Math.max(8, Math.min(18, Math.round(distance / 36)));
-    lightningBolts = [
-      {
-        points: generateBoltPoints(start, end, segments, 0.14),
-        thickness: 3.4,
-        alpha: 0.98,
-        palette: 'white',
-      },
-      {
-        points: generateBoltPoints(start, end, segments, 0.2),
-        thickness: 2.2,
-        alpha: 0.78,
-        palette: 'cyan',
-      },
-      {
-        points: generateBoltPoints(start, end, Math.max(6, segments - 2), 0.24),
-        thickness: 1.5,
-        alpha: 0.58,
-        palette: 'violet',
-      },
-    ];
+  const regenerateLightningBoltsForPairs = (
+    pairs: readonly { first: Point2D; second: Point2D }[]
+  ) => {
+    const nextBolts: LightningBolt[] = [];
+    for (const pair of pairs) {
+      const distance = Math.hypot(
+        pair.second.x - pair.first.x,
+        pair.second.y - pair.first.y
+      );
+      const segments = Math.max(8, Math.min(18, Math.round(distance / 36)));
+      nextBolts.push(
+        {
+          points: generateBoltPoints(pair.first, pair.second, segments, 0.14),
+          thickness: 3.4,
+          alpha: 0.98,
+          palette: 'white',
+        },
+        {
+          points: generateBoltPoints(pair.first, pair.second, segments, 0.2),
+          thickness: 2.2,
+          alpha: 0.78,
+          palette: 'cyan',
+        },
+        {
+          points: generateBoltPoints(
+            pair.first,
+            pair.second,
+            Math.max(6, segments - 2),
+            0.24
+          ),
+          thickness: 1.5,
+          alpha: 0.58,
+          palette: 'violet',
+        }
+      );
+    }
+    lightningBolts = nextBolts;
   };
 
   const pushParticle = (particle: VfxParticle) => {
@@ -460,6 +482,51 @@ export function createSuperpowerVfxEngine(
       if (targetIndexTip && !smoothIndexTip) {
         smoothIndexTip = { ...targetIndexTip };
       }
+
+      // Multi-hand projections for concurrent orbs, trails, fists, and cross-performer arcs
+      const pairs = frame.arcPairs ?? [];
+      targetArcPairs = pairs.map((pair) => ({
+        first: projectNormalizedPoint(pair.firstPalm, viewport.drawRect, viewport.mirror),
+        second: projectNormalizedPoint(pair.secondPalm, viewport.drawRect, viewport.mirror),
+      }));
+
+      const nextExtraOrbs: Point2D[] = [];
+      const nextExtraIndexTips: Point2D[] = [];
+      const nextExtraFistPalms: Point2D[] = [];
+      let skippedPrimaryOrb = false;
+      let skippedPrimaryIndex = false;
+      let skippedPrimaryFist = false;
+
+      for (const hand of frame.activeHands ?? []) {
+        if (hand.pose === 'open-palm' && !hand.inArc) {
+          if (frame.activeGesture === 'open-palm' && !skippedPrimaryOrb) {
+            skippedPrimaryOrb = true;
+            continue;
+          }
+          nextExtraOrbs.push(
+            projectNormalizedPoint(hand.palm, viewport.drawRect, viewport.mirror)
+          );
+        } else if (hand.pose === 'index-point') {
+          if (frame.activeGesture === 'index-point' && !skippedPrimaryIndex) {
+            skippedPrimaryIndex = true;
+            continue;
+          }
+          nextExtraIndexTips.push(
+            projectNormalizedPoint(hand.indexTip, viewport.drawRect, viewport.mirror)
+          );
+        } else if (hand.pose === 'fist-charge') {
+          if (frame.activeGesture === 'fist-charge' && !skippedPrimaryFist) {
+            skippedPrimaryFist = true;
+            continue;
+          }
+          nextExtraFistPalms.push(
+            projectNormalizedPoint(hand.palm, viewport.drawRect, viewport.mirror)
+          );
+        }
+      }
+      extraOrbs = nextExtraOrbs;
+      extraIndexTips = nextExtraIndexTips;
+      extraFistPalms = nextExtraFistPalms;
 
       if (frame.burstTriggered) {
         const origin = frame.burstOrigin
@@ -616,45 +683,81 @@ export function createSuperpowerVfxEngine(
         shockwaves = nextShockwaves;
       }
 
-      // 5. Two-Hand Lightning Arc (two-hand-arc)
-      if (
-        activeGesture === 'two-hand-arc' &&
-        smoothPrimaryPalm &&
-        smoothSecondaryPalm
-      ) {
+      // 5. Two-Hand & Multi-Performer Lightning Arcs (two-hand-arc)
+      const activePairs: { first: Point2D; second: Point2D }[] =
+        activeGesture === 'two-hand-arc'
+          ? targetArcPairs.length > 0
+            ? targetArcPairs
+            : smoothPrimaryPalm && smoothSecondaryPalm
+              ? [{ first: smoothPrimaryPalm, second: smoothSecondaryPalm }]
+              : []
+          : [];
+
+      if (activePairs.length > 0) {
         lightningRegenAccumMs += clampedDtMs;
         if (lightningBolts.length === 0 || lightningRegenAccumMs >= 44) {
           lightningRegenAccumMs = 0;
-          regenerateLightningBolts(smoothPrimaryPalm, smoothSecondaryPalm);
+          regenerateLightningBoltsForPairs(activePairs);
         }
 
         arcSparkAccumMs += clampedDtMs;
         while (arcSparkAccumMs >= 26) {
           arcSparkAccumMs -= 26;
-          const t = 0.15 + random() * 0.7;
-          const sx =
-            smoothPrimaryPalm.x +
-            (smoothSecondaryPalm.x - smoothPrimaryPalm.x) * t;
-          const sy =
-            smoothPrimaryPalm.y +
-            (smoothSecondaryPalm.y - smoothPrimaryPalm.y) * t;
-          const angle = random() * Math.PI * 2;
-          const speed = 50 + random() * 140;
-          pushParticle({
-            x: sx + (random() - 0.5) * 16,
-            y: sy + (random() - 0.5) * 16,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            size: 8 + random() * 12,
-            ageMs: 0,
-            maxAgeMs: 220 + random() * 200,
-            palette: random() > 0.35 ? 'cyan' : 'white',
-            kind: 'arc-spark',
-          });
+          for (const pair of activePairs) {
+            const t = 0.15 + random() * 0.7;
+            const sx = pair.first.x + (pair.second.x - pair.first.x) * t;
+            const sy = pair.first.y + (pair.second.y - pair.first.y) * t;
+            const angle = random() * Math.PI * 2;
+            const speed = 50 + random() * 140;
+            pushParticle({
+              x: sx + (random() - 0.5) * 16,
+              y: sy + (random() - 0.5) * 16,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              size: 8 + random() * 12,
+              ageMs: 0,
+              maxAgeMs: 220 + random() * 200,
+              palette: random() > 0.35 ? 'cyan' : 'white',
+              kind: 'arc-spark',
+            });
+          }
         }
       } else if (lightningBolts.length > 0) {
         lightningBolts = [];
         lightningRegenAccumMs = 0;
+      }
+
+      // Emit light sparks for additional concurrent multi-hand gestures
+      if (extraOrbs.length > 0 && random() < dtSec * 14) {
+        const palm = extraOrbs[Math.floor(random() * extraOrbs.length)];
+        const angle = random() * Math.PI * 2;
+        const radius = minDim * 0.05;
+        pushParticle({
+          x: palm.x + Math.cos(angle) * radius,
+          y: palm.y + Math.sin(angle) * radius,
+          vx: -Math.sin(angle) * 35,
+          vy: Math.cos(angle) * 35 - 10,
+          size: 10 + random() * 10,
+          ageMs: 0,
+          maxAgeMs: 360,
+          palette: 'cyan',
+          kind: 'orb-spark',
+        });
+      }
+      if (extraIndexTips.length > 0 && random() < dtSec * 18) {
+        const tip = extraIndexTips[Math.floor(random() * extraIndexTips.length)];
+        const angle = random() * Math.PI * 2;
+        pushParticle({
+          x: tip.x,
+          y: tip.y,
+          vx: Math.cos(angle) * 45,
+          vy: Math.sin(angle) * 45 - 8,
+          size: 8 + random() * 10,
+          ageMs: 0,
+          maxAgeMs: 280,
+          palette: 'violet',
+          kind: 'trail-spark',
+        });
       }
 
       // Age & prune trail nodes
@@ -725,6 +828,13 @@ export function createSuperpowerVfxEngine(
         trail,
         shockwaves,
         lightningBolts,
+        arcEndpoints:
+          activeGesture === 'two-hand-arc'
+            ? targetArcPairs.flatMap((pair) => [pair.first, pair.second])
+            : [],
+        extraOrbs,
+        extraIndexTips,
+        extraFistPalms,
         particles,
         screenFlash,
         burstHighlightMs,
@@ -756,6 +866,10 @@ export function createSuperpowerVfxEngine(
       trail = [];
       shockwaves = [];
       lightningBolts = [];
+      targetArcPairs = [];
+      extraOrbs = [];
+      extraIndexTips = [];
+      extraFistPalms = [];
     },
   };
 }

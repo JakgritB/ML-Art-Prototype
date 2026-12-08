@@ -242,27 +242,34 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
       expect(vision.createImageSegmenter).toHaveBeenCalledTimes(1);
     });
 
-    // Open hidden Projector Calibration drawer via 'H' key and inspect default 1.4x Scale & centered X-offset
+    // Open Station Settings drawer via 'H' key and inspect expanded X-offset, Y-offset, and Scale (up to 3.0x)
     await user.keyboard('h');
     expect(
-      screen.getByRole('dialog', { name: /Projector Calibration/i })
+      screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })
     ).toBeInTheDocument();
 
     const xOffsetSlider = screen.getByRole('slider', { name: /X-Offset/i });
     expect(xOffsetSlider).toHaveValue('0');
-    expect(xOffsetSlider).toHaveAttribute('min', '-0.45');
-    expect(xOffsetSlider).toHaveAttribute('max', '0.45');
+    expect(xOffsetSlider).toHaveAttribute('min', '-0.6');
+    expect(xOffsetSlider).toHaveAttribute('max', '0.6');
     fireEvent.change(xOffsetSlider, { target: { value: '0.28' } });
     expect(xOffsetSlider).toHaveValue('0.28');
+
+    const yOffsetSlider = screen.getByRole('slider', { name: /Y-Offset/i });
+    expect(yOffsetSlider).toHaveValue('0');
+    expect(yOffsetSlider).toHaveAttribute('min', '-0.5');
+    expect(yOffsetSlider).toHaveAttribute('max', '0.5');
+    fireEvent.change(yOffsetSlider, { target: { value: '-0.25' } });
+    expect(yOffsetSlider).toHaveValue('-0.25');
 
     const scaleSlider = screen.getByRole('slider', { name: /Scale/i });
     expect(scaleSlider).toHaveValue('1.4');
     expect(scaleSlider).toHaveAttribute('min', '0.5');
-    expect(scaleSlider).toHaveAttribute('max', '1.6');
-    fireEvent.change(scaleSlider, { target: { value: '1.35' } });
-    expect(scaleSlider).toHaveValue('1.35');
+    expect(scaleSlider).toHaveAttribute('max', '3');
+    fireEvent.change(scaleSlider, { target: { value: '2.5' } });
+    expect(scaleSlider).toHaveValue('2.5');
 
-    assertDomHasNoEmojis(container, 'AvatarStation Projector Calibration');
+    assertDomHasNoEmojis(container, 'AvatarStation Station Settings');
 
     // Turning Actor Blackout Mask OFF closes the lazy ImageSegmenter immediately
     const blackoutSwitch = screen.getByRole('switch', {

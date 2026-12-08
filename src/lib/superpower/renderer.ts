@@ -279,6 +279,15 @@ export function createSuperpowerRenderer(
         }
       }
 
+      // 2b-ii. Additional concurrent multi-hand Energy Orbs
+      for (const palm of state.extraOrbs ?? []) {
+        const pulse = 1 + 0.08 * Math.sin(state.orb.pulsePhase + palm.x * 0.01);
+        const radius = state.orb.baseRadius * 0.88 * pulse;
+        drawSpriteCentered(ctx, sprites.cyan, palm.x, palm.y, radius * 4.0, 0.74);
+        drawSpriteCentered(ctx, sprites.violet, palm.x, palm.y, radius * 2.5, 0.32);
+        drawSpriteCentered(ctx, sprites.white, palm.x, palm.y, radius * 1.5, 0.9);
+      }
+
       // 2c. Neon Light Trail (index-point)
       if (state.trail.length >= 2) {
         for (let i = 1; i < state.trail.length; i += 1) {
@@ -320,6 +329,11 @@ export function createSuperpowerRenderer(
         drawSpriteCentered(ctx, sprites.cyan, state.indexTip.x, state.indexTip.y, 44, 0.88);
         drawSpriteCentered(ctx, sprites.white, state.indexTip.x, state.indexTip.y, 24, 0.98);
       }
+      for (const tip of state.extraIndexTips ?? []) {
+        drawSpriteCentered(ctx, sprites.violet, tip.x, tip.y, 72, 0.68);
+        drawSpriteCentered(ctx, sprites.cyan, tip.x, tip.y, 42, 0.84);
+        drawSpriteCentered(ctx, sprites.white, tip.x, tip.y, 22, 0.94);
+      }
 
       // 2d. Fist Charge vortex core (fist-charge)
       if (state.charge.intensity > 0.01 && state.primaryPalm) {
@@ -349,6 +363,10 @@ export function createSuperpowerRenderer(
           ctx.stroke();
         }
       }
+      for (const palm of state.extraFistPalms ?? []) {
+        drawSpriteCentered(ctx, sprites.amber, palm.x, palm.y, 160, 0.72);
+        drawSpriteCentered(ctx, sprites.white, palm.x, palm.y, 70, 0.82);
+      }
 
       // 2e. Shockwave Burst rings (fist-burst)
       for (const ring of state.shockwaves) {
@@ -377,15 +395,17 @@ export function createSuperpowerRenderer(
         ctx.stroke();
       }
 
-      // 2f. Two-Hand Lightning Arc (two-hand-arc)
+      // 2f. Two-Hand & Multi-Performer Lightning Arc (two-hand-arc)
       if (state.lightningBolts.length > 0) {
-        if (state.primaryPalm) {
-          drawSpriteCentered(ctx, sprites.cyan, state.primaryPalm.x, state.primaryPalm.y, 128, 0.82);
-          drawSpriteCentered(ctx, sprites.white, state.primaryPalm.x, state.primaryPalm.y, 52, 0.95);
-        }
-        if (state.secondaryPalm) {
-          drawSpriteCentered(ctx, sprites.cyan, state.secondaryPalm.x, state.secondaryPalm.y, 128, 0.82);
-          drawSpriteCentered(ctx, sprites.white, state.secondaryPalm.x, state.secondaryPalm.y, 52, 0.95);
+        const endpoints =
+          state.arcEndpoints && state.arcEndpoints.length > 0
+            ? state.arcEndpoints
+            : [state.primaryPalm, state.secondaryPalm].filter(
+                (pt): pt is { x: number; y: number } => Boolean(pt)
+              );
+        for (const pt of endpoints) {
+          drawSpriteCentered(ctx, sprites.cyan, pt.x, pt.y, 128, 0.82);
+          drawSpriteCentered(ctx, sprites.white, pt.x, pt.y, 52, 0.95);
         }
 
         for (const bolt of state.lightningBolts) {

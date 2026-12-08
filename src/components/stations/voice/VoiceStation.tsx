@@ -40,14 +40,21 @@ import {
   type VisionDelegate,
 } from '@/lib/vision/mediapipe';
 import {
+  listAudioInputDevices,
   openVoiceAudioCapture,
+  type AudioInputDeviceOption,
   type VoiceAudioCaptureHandle,
 } from '@/lib/voice/audio-capture';
 import {
   createVoiceCanvasRenderer,
   type VoiceCanvasRenderer,
 } from '@/lib/voice/renderer';
-import { createVoiceSignalAnalyzer } from '@/lib/voice/signal-analyzer';
+import {
+  createVoiceSignalAnalyzer,
+  VOICE_MIC_GAIN_DEFAULT,
+  VOICE_MIC_GAIN_MAX,
+  VOICE_MIC_GAIN_MIN,
+} from '@/lib/voice/signal-analyzer';
 import { createVoiceVisualEngine } from '@/lib/voice/visual-engine';
 
 export interface VoiceStationProps {
@@ -122,6 +129,7 @@ export function VoiceStation({
   const cameraSwitchPromiseRef = useRef<Promise<unknown> | null>(null);
   const analyzerRef = useRef(
     createVoiceSignalAnalyzer({
+      inputGain: VOICE_MIC_GAIN_DEFAULT,
       defaultCalibrationDurationMs: calibrationDurationMs,
     })
   );
@@ -129,6 +137,14 @@ export function VoiceStation({
   const rendererRef = useRef<VoiceCanvasRenderer | null>(null);
   const audioCaptureRef = useRef<VoiceAudioCaptureHandle | null>(null);
   const monotonicTsRef = useRef(createMonotonicTimestamp());
+
+  const [micGain, setMicGain] = useState<number>(VOICE_MIC_GAIN_DEFAULT);
+  const [audioDevices, setAudioDevices] = useState<
+    readonly AudioInputDeviceOption[]
+  >([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const selectedDeviceIdRef = useRef<string>('');
+  const micSwitchVersionRef = useRef(0);
 
   const [hud, setHud] = useState<VoiceHudState>(INITIAL_HUD_STATE);
   const [stagePhase, setStagePhase] = useState<StationLifecyclePhase>('idle');
@@ -214,6 +230,39 @@ export function VoiceStation({
       calibrationProgress: 0,
     }));
   }, [calibrationDurationMs]);
+
+  const handleMicGainChange = useCallback((nextGain: number) => {
+    setMicGain(nextGain);
+    analyzerRef.current.setInputGain(nextGain);
+  }, []);
+
+  const handleSelectMicDevice = useCallback(
+    (deviceId: string) => {
+      selectedDeviceIdRef.current = deviceId;
+      setSelectedDeviceId(deviceId);
+      const session = activeSession;
+      if (!session || session.signal.aborted || stagePhase !== 'active') return;
+      const version = ++micSwitchVersionRef.current;
+      void (async () => {
+        try {
+          const nextCapture = await openAudioCapture({
+            session,
+            deviceId: deviceId || undefined,
+          });
+          if (session.signal.aborted || micSwitchVersionRef.current !== version) {
+            nextCapture.stop();
+            return;
+          }
+          const previous = audioCaptureRef.current;
+          audioCaptureRef.current = nextCapture;
+          previous?.stop();
+        } catch {
+          // Keep previous microphone active if switching fails.
+        }
+      })();
+    },
+    [activeSession, openAudioCapture, stagePhase]
+  );
 
   const handleToggleCameraBlackout = useCallback(() => {
     setCameraBlackoutError(null);
@@ -369,7 +418,10 @@ export function VoiceStation({
 
   const handleStart = useCallback(
     async (session: StationSessionHandle) => {
-      const audioPromise = openAudioCapture({ session });
+      const audioPromise = openAudioCapture({
+        session,
+        deviceId: selectedDeviceIdRef.current || undefined,
+      });
       const initialFacing = getCameraDefaultsForDisplayMode(
         displayModeRef.current
       ).facingMode;
@@ -399,6 +451,11 @@ export function VoiceStation({
       setPreviewFacing(cameraResult.facingMode);
 
       audioCaptureRef.current = capture;
+      void listAudioInputDevices().then((devices) => {
+        if (!session.signal.aborted) {
+          setAudioDevices(devices);
+        }
+      });
       visualEngineRef.current.reset();
       if (!rendererRef.current) {
         rendererRef.current = createVoiceCanvasRenderer();
@@ -415,7 +472,8 @@ export function VoiceStation({
         const dtMs = Math.max(1, Math.min(64, nowMs - lastFrameMs));
         lastFrameMs = nowMs;
 
-        const read = capture.readSamples();
+        const activeCapture = audioCaptureRef.current ?? capture;
+        const read = activeCapture.readSamples();
         const analysis = analyzerRef.current.analyzeFrame(
           read.samples,
           read.sampleRate,
@@ -708,56 +766,98 @@ export function VoiceStation({
           </div>
         ) : null
       }
-      projectorCalibrationExtras={(ctx) => (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-zinc-200">
-              <Camera className="h-4 w-4 text-zinc-400" aria-hidden="true" />
-              <span>กล้องคลุมตัวนักแสดง</span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-label="กล้องคลุมตัวนักแสดง (Camera Actor Blackout Mask)"
-              aria-checked={cameraBlackoutEnabled}
-              onClick={handleToggleCameraBlackout}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
-                cameraBlackoutEnabled ? 'bg-purple-400' : 'bg-zinc-700'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 rounded-full bg-zinc-950 transition-transform ${
-                  cameraBlackoutEnabled ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              {cameraBlackoutStatus === 'loading' && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-300" aria-hidden="true" />
-              )}
-              <span>
-                {cameraBlackoutStatus === 'active'
-                  ? `พร้อม (${cameraBlackoutDelegate ?? 'GPU'})`
-                  : cameraBlackoutStatus === 'loading'
-                    ? 'กำลังเปิดกล้อง'
-                    : cameraBlackoutError ?? 'ปิดกล้องอยู่'}
+      settingsExtras={(ctx) => (
+        <div className="flex flex-col gap-3.5">
+          <label className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs text-zinc-300">
+              <span>ความไวไมค์ (Mic Gain)</span>
+              <span className="font-mono text-zinc-100">
+                {micGain.toFixed(1)}x
               </span>
-            </span>
+            </div>
+            <input
+              type="range"
+              aria-label="ความไวไมค์"
+              min={VOICE_MIC_GAIN_MIN}
+              max={VOICE_MIC_GAIN_MAX}
+              step={0.1}
+              value={micGain}
+              onChange={(event) => handleMicGainChange(Number(event.target.value))}
+              className="h-2 w-full cursor-pointer accent-purple-400"
+            />
+          </label>
 
-            {cameraBlackoutStatus === 'active' && (
-              <button
-                type="button"
-                onClick={handleFlipBlackoutCamera}
-                className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/12"
+          {audioDevices.length > 0 && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs text-zinc-300">ไมโครโฟน</span>
+              <select
+                aria-label="เลือกไมโครโฟน"
+                value={selectedDeviceId}
+                onChange={(event) => handleSelectMicDevice(event.target.value)}
+                className="h-9 w-full rounded-xl border border-white/15 bg-black/70 px-3 text-xs text-zinc-100 outline-none focus:border-purple-400"
               >
-                <SwitchCamera className="h-3 w-3" aria-hidden="true" />
-                <span>สลับกล้อง</span>
-              </button>
-            )}
-          </div>
+                <option value="">ไมค์เริ่มต้นของอุปกรณ์</option>
+                {audioDevices.map((dev) => (
+                  <option key={dev.deviceId} value={dev.deviceId}>
+                    {dev.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {ctx.displayMode === 'projector' && (
+            <>
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <div className="flex items-center gap-2 text-zinc-200">
+                  <Camera className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                  <span>กล้องคลุมตัวนักแสดง</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="กล้องคลุมตัวนักแสดง (Camera Actor Blackout Mask)"
+                  aria-checked={cameraBlackoutEnabled}
+                  onClick={handleToggleCameraBlackout}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                    cameraBlackoutEnabled ? 'bg-purple-400' : 'bg-zinc-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-zinc-950 transition-transform ${
+                      cameraBlackoutEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-zinc-400">
+                <span className="inline-flex items-center gap-1.5">
+                  {cameraBlackoutStatus === 'loading' && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-300" aria-hidden="true" />
+                  )}
+                  <span>
+                    {cameraBlackoutStatus === 'active'
+                      ? `พร้อม (${cameraBlackoutDelegate ?? 'GPU'})`
+                      : cameraBlackoutStatus === 'loading'
+                        ? 'กำลังเปิดกล้อง'
+                        : cameraBlackoutError ?? 'ปิดกล้องอยู่'}
+                  </span>
+                </span>
+
+                {cameraBlackoutStatus === 'active' && (
+                  <button
+                    type="button"
+                    onClick={handleFlipBlackoutCamera}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/12"
+                  >
+                    <SwitchCamera className="h-3 w-3" aria-hidden="true" />
+                    <span>สลับกล้อง</span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
           {ctx.phase === 'active' && (
             <button

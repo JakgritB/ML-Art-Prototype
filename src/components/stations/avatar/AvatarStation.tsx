@@ -13,13 +13,17 @@ import type {
 } from '@/lib/display-mode/display-mode';
 import {
   AVATAR_DEFAULT_X_OFFSET,
+  AVATAR_DEFAULT_Y_OFFSET,
   AVATAR_SCALE_MAX,
   AVATAR_SCALE_MIN,
   AVATAR_STYLES,
   AVATAR_X_OFFSET_MAX,
   AVATAR_X_OFFSET_MIN,
+  AVATAR_Y_OFFSET_MAX,
+  AVATAR_Y_OFFSET_MIN,
   clampAvatarScale,
   clampAvatarXOffset,
+  clampAvatarYOffset,
   computeStageProjectionRect,
   createAvatarPoseEngine,
   createIdleAvatarSkeleton,
@@ -338,6 +342,9 @@ export function AvatarStation({
   const [projectorXOffset, setProjectorXOffset] = useState<number>(
     AVATAR_DEFAULT_X_OFFSET
   );
+  const [projectorYOffset, setProjectorYOffset] = useState<number>(
+    AVATAR_DEFAULT_Y_OFFSET
+  );
   const [projectorScale, setProjectorScale] = useState<number>(
     AVATAR_PROJECTOR_DEFAULT_SCALE
   );
@@ -346,6 +353,7 @@ export function AvatarStation({
   const styleRef = useRef<AvatarStyleId>(avatarStyle);
   const facingModeRef = useRef<PreferredFacingMode>(facingMode);
   const xOffsetRef = useRef<number>(projectorXOffset);
+  const yOffsetRef = useRef<number>(projectorYOffset);
   const scaleRef = useRef<number>(projectorScale);
   const displayModeRef = useRef<DisplayMode>('ipad');
   const calibrationRef = useRef<ProjectorCalibration>({
@@ -366,6 +374,10 @@ export function AvatarStation({
   useEffect(() => {
     xOffsetRef.current = projectorXOffset;
   }, [projectorXOffset]);
+
+  useEffect(() => {
+    yOffsetRef.current = projectorYOffset;
+  }, [projectorYOffset]);
 
   useEffect(() => {
     scaleRef.current = projectorScale;
@@ -473,9 +485,9 @@ export function AvatarStation({
           displayMode === 'ipad'
             ? facingModeRef.current === 'user'
             : calibration.mirror;
-        const activeXOffset =
-          displayMode === 'projector' ? xOffsetRef.current : 0;
-        const activeScale = displayMode === 'projector' ? scaleRef.current : 1;
+        const activeXOffset = xOffsetRef.current;
+        const activeYOffset = yOffsetRef.current;
+        const activeScale = scaleRef.current;
 
         const videoReady =
           video !== null && video.readyState >= 2 && video.videoWidth > 0;
@@ -500,6 +512,7 @@ export function AvatarStation({
           latestSkeleton = poseEngine.update(rawLandmarks, nowMs, {
             mirror: effectiveMirror,
             xOffset: activeXOffset,
+            yOffset: activeYOffset,
             scale: activeScale,
           });
 
@@ -524,7 +537,7 @@ export function AvatarStation({
             resized = true;
           }
 
-          const signature = `${activeStyle}|${displayMode}|${effectiveMirror}|${activeXOffset}|${activeScale}|${calibration.blackoutMaskEnabled}|${calibration.blackoutPaddingPx}`;
+          const signature = `${activeStyle}|${displayMode}|${effectiveMirror}|${activeXOffset}|${activeYOffset}|${activeScale}|${calibration.blackoutMaskEnabled}|${calibration.blackoutPaddingPx}`;
           const blackoutActive =
             shouldApplyActorBlackoutMask(displayMode, calibration) &&
             blackoutPipelineRef.current !== null &&
@@ -555,6 +568,7 @@ export function AvatarStation({
                   : createIdleAvatarSkeleton(nowMs / 1000, {
                       mirror: effectiveMirror,
                       xOffset: activeXOffset,
+                      yOffset: activeYOffset,
                       scale: activeScale,
                     });
 
@@ -659,17 +673,18 @@ export function AvatarStation({
           </button>
         </div>
       )}
-      projectorCalibrationExtras={
+      settingsExtras={
         <div className="flex flex-col gap-3.5">
           <div className="flex items-center justify-between text-xs text-zinc-400">
             <span className="inline-flex items-center gap-1.5 font-medium text-zinc-200">
               <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              <span>Avatar Placement</span>
+              <span>ขนาดและตำแหน่ง</span>
             </span>
             <button
               type="button"
               onClick={() => {
                 setProjectorXOffset(AVATAR_DEFAULT_X_OFFSET);
+                setProjectorYOffset(AVATAR_DEFAULT_Y_OFFSET);
                 setProjectorScale(AVATAR_PROJECTOR_DEFAULT_SCALE);
               }}
               className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:bg-white/12 hover:text-white"
@@ -695,6 +710,27 @@ export function AvatarStation({
               value={projectorXOffset}
               onChange={(event) =>
                 setProjectorXOffset(clampAvatarXOffset(Number(event.target.value)))
+              }
+              className="h-2 w-full cursor-pointer accent-emerald-400"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs text-zinc-300">
+              <span>Y-Offset</span>
+              <span className="font-mono text-zinc-100">
+                {formatSignedOffsetPercent(projectorYOffset)}
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="Avatar Y-Offset"
+              min={AVATAR_Y_OFFSET_MIN}
+              max={AVATAR_Y_OFFSET_MAX}
+              step={0.01}
+              value={projectorYOffset}
+              onChange={(event) =>
+                setProjectorYOffset(clampAvatarYOffset(Number(event.target.value)))
               }
               className="h-2 w-full cursor-pointer accent-emerald-400"
             />

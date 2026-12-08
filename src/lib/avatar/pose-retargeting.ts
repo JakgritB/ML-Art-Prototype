@@ -81,17 +81,26 @@ export function getAvatarStylePreset(id: AvatarStyleId): AvatarStylePreset {
   return found ?? AVATAR_STYLES[0];
 }
 
-export const AVATAR_X_OFFSET_MIN = -0.45;
-export const AVATAR_X_OFFSET_MAX = 0.45;
+export const AVATAR_X_OFFSET_MIN = -0.6;
+export const AVATAR_X_OFFSET_MAX = 0.6;
 export const AVATAR_DEFAULT_X_OFFSET = 0;
 
+export const AVATAR_Y_OFFSET_MIN = -0.5;
+export const AVATAR_Y_OFFSET_MAX = 0.5;
+export const AVATAR_DEFAULT_Y_OFFSET = 0;
+
 export const AVATAR_SCALE_MIN = 0.5;
-export const AVATAR_SCALE_MAX = 1.6;
+export const AVATAR_SCALE_MAX = 3.0;
 export const AVATAR_DEFAULT_SCALE = 1.0;
 
 export function clampAvatarXOffset(xOffset: number): number {
   if (!Number.isFinite(xOffset)) return AVATAR_DEFAULT_X_OFFSET;
   return Math.max(AVATAR_X_OFFSET_MIN, Math.min(AVATAR_X_OFFSET_MAX, xOffset));
+}
+
+export function clampAvatarYOffset(yOffset: number): number {
+  if (!Number.isFinite(yOffset)) return AVATAR_DEFAULT_Y_OFFSET;
+  return Math.max(AVATAR_Y_OFFSET_MIN, Math.min(AVATAR_Y_OFFSET_MAX, yOffset));
 }
 
 export function clampAvatarScale(scale: number): number {
@@ -176,6 +185,7 @@ export interface AvatarLimbAngles {
 export interface AvatarViewTransform {
   readonly mirror?: boolean;
   readonly xOffset?: number;
+  readonly yOffset?: number;
   readonly scale?: number;
 }
 
@@ -186,6 +196,7 @@ export interface AvatarSkeletonFrame {
   readonly timestampMs: number;
   readonly mirrored: boolean;
   readonly xOffset: number;
+  readonly yOffset: number;
   readonly scale: number;
   readonly joints: Record<AvatarJointId, AvatarJoint>;
   readonly neck: Point2D;
@@ -420,10 +431,12 @@ function buildSkeletonFrame(
     timestampMs: number;
     mirrored: boolean;
     xOffset: number;
+    yOffset?: number;
     scale: number;
   }
 ): AvatarSkeletonFrame {
   const xOffset = clampAvatarXOffset(meta.xOffset);
+  const yOffset = clampAvatarYOffset(meta.yOffset ?? 0);
   const scale = clampAvatarScale(meta.scale);
 
   // Compute mirrored body center anchor first so scaling grows around the avatar in place
@@ -446,7 +459,7 @@ function buildSkeletonFrame(
     joints[id] = {
       id,
       x: anchor.x + (mx - anchor.x) * scale + xOffset,
-      y: anchor.y + (my - anchor.y) * scale,
+      y: anchor.y + (my - anchor.y) * scale + yOffset,
       z: j.z,
       confidence: j.confidence,
       occluded: j.occluded,
@@ -499,6 +512,7 @@ function buildSkeletonFrame(
     timestampMs: meta.timestampMs,
     mirrored: meta.mirrored,
     xOffset,
+    yOffset,
     scale,
     joints,
     neck,
@@ -578,6 +592,7 @@ export function createIdleAvatarSkeleton(
     timestampMs: Math.round(timeSec * 1000),
     mirrored: transform.mirror ?? false,
     xOffset: transform.xOffset ?? 0,
+    yOffset: transform.yOffset ?? 0,
     scale: transform.scale ?? 1,
   });
 }
@@ -635,6 +650,7 @@ export function createAvatarPoseEngine(
     update(landmarks, timestampMs, transform = {}): AvatarSkeletonFrame {
       const mirrored = transform.mirror ?? false;
       const xOffset = clampAvatarXOffset(transform.xOffset ?? 0);
+      const yOffset = clampAvatarYOffset(transform.yOffset ?? 0);
       const scale = clampAvatarScale(transform.scale ?? 1);
 
       const validIds = new Set<AvatarJointId>();
@@ -662,6 +678,7 @@ export function createAvatarPoseEngine(
             timestampMs,
             mirrored,
             xOffset,
+            yOffset,
             scale,
           });
         }
@@ -689,6 +706,7 @@ export function createAvatarPoseEngine(
           timestampMs,
           mirrored,
           xOffset,
+          yOffset,
           scale,
         });
       }
@@ -826,6 +844,7 @@ export function createAvatarPoseEngine(
         timestampMs,
         mirrored,
         xOffset,
+        yOffset,
         scale,
       });
     },
@@ -850,6 +869,7 @@ export function createAvatarPoseEngine(
         timestampMs,
         mirrored: transform.mirror ?? false,
         xOffset: clampAvatarXOffset(transform.xOffset ?? 0),
+        yOffset: clampAvatarYOffset(transform.yOffset ?? 0),
         scale: clampAvatarScale(transform.scale ?? 1),
       });
     },

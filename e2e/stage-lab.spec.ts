@@ -59,7 +59,7 @@ const STATIONS = [
   },
 ] as const;
 
-test.describe('Stage Lab App Shell & Hub smoke tests', () => {
+test.describe('Puppydoo Puppa App Shell & Hub smoke tests', () => {
   test('Hub displays Dark Studio 5-card grid with Google Sans typography, zero paragraphs, and navigates to all 5 Stations', async ({
     page,
   }) => {
@@ -73,7 +73,7 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
     await page.goto('/');
 
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Stage Lab' })
+      page.getByRole('heading', { level: 1, name: 'Puppydoo Puppa' })
     ).toBeVisible();
     await expect(page.locator('p')).toHaveCount(0);
     await expect(page.locator('a[href="/ipad-check"]')).toHaveCount(0);
@@ -118,7 +118,7 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Station shell supports Display Mode switching, H/corner Projector Calibration, (i) info drawer, and visibility recovery', async ({
+  test('Station shell supports Display Mode switching, Station Settings in both modes, Quick Guide วิธีเล่น capsule, and visibility recovery', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -128,25 +128,28 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
 
     await page.goto('/stations/superpower');
 
-    // (i) drawer closed by default, opens on click
+    // Entry Quick Guide is visible on idle with visual SVG tiles
     await expect(
-      page.getByRole('dialog', { name: 'ข้อมูลสเตชัน' })
-    ).toHaveCount(0);
-    await page.getByRole('button', { name: 'ข้อมูลสเตชัน' }).click();
-    await expect(
-      page.getByRole('dialog', { name: 'ข้อมูลสเตชัน' })
+      page.getByRole('dialog', { name: /วิธีเล่น/ })
     ).toBeVisible();
     await expectZeroEmojis(page);
-    await page.getByRole('button', { name: 'ปิดข้อมูลสเตชัน' }).click();
-    await expect(
-      page.getByRole('dialog', { name: 'ข้อมูลสเตชัน' })
-    ).toHaveCount(0);
 
-    // Calibration can be inspected without opening a physical camera.
+    // Station Settings can be inspected in Camera Mode before opening a physical camera
     const shell = page.locator('[data-station-shell="superpower"]');
     await expect(shell).toHaveAttribute('data-lifecycle-phase', 'idle');
 
-    // Switch to Projector Mode -> pure #000000 backdrop + hidden top bar
+    await page.getByRole('button', { name: 'ตั้งค่าสเตชัน' }).click();
+    const settingsDialog = page.getByRole('dialog', {
+      name: 'ตั้งค่าสเตชัน',
+    });
+    await expect(settingsDialog).toBeVisible();
+    await expect(
+      settingsDialog.getByRole('group', { name: 'จำนวนมือที่ตรวจจับ' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'ปิดตั้งค่าสเตชัน' }).click();
+    await expect(settingsDialog).toHaveCount(0);
+
+    // Switch to Projector Mode -> pure #000000 backdrop
     await page.getByRole('button', { name: 'Projector Mode' }).click();
     await expect(shell).toHaveAttribute('data-display-mode', 'projector');
     const bgColor = await shell.evaluate(
@@ -155,12 +158,9 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
     expect(bgColor).toBe('rgb(0, 0, 0)');
     await expect(page.getByRole('button', { name: 'Projector Mode' })).toBeVisible();
 
-    // Open calibration panel with keyboard 'h'
+    // Open Station Settings with keyboard 'h'
     await page.keyboard.press('h');
-    const calibDialog = page.getByRole('dialog', {
-      name: 'Projector Calibration',
-    });
-    await expect(calibDialog).toBeVisible();
+    await expect(settingsDialog).toBeVisible();
     await expect(
       page.getByRole('switch', { name: 'Actor Blackout Mask' })
     ).toBeVisible();
@@ -173,15 +173,13 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
     ).toBeVisible();
     await expectZeroEmojis(page);
 
-    // Close via 'H', reopen via discreet corner tap, return to iPad Mode
+    // Close via 'H', reopen via bottom-bar settings button, return to Camera Mode
     await page.keyboard.press('H');
-    await expect(calibDialog).toHaveCount(0);
+    await expect(settingsDialog).toHaveCount(0);
 
-    await page
-      .getByRole('button', { name: 'เปิดแผงปรับเทียบโปรเจกเตอร์' })
-      .click();
-    await expect(calibDialog).toBeVisible();
-    await calibDialog.getByRole('button', { name: 'Camera Mode' }).click();
+    await page.getByRole('button', { name: 'ตั้งค่าสเตชัน' }).click();
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole('button', { name: 'Camera Mode' }).click();
     await expect(shell).toHaveAttribute('data-display-mode', 'ipad');
 
     // Exercise pause and resume using the game, which needs no physical sensor.

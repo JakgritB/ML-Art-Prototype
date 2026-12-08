@@ -1,11 +1,12 @@
-# Stage Lab
+# Puppydoo Puppa
 
 An interactive web prototype that lets performing arts students explore stage technologies on an iPad or project them onto a live stage.
+_Avoid_: Stage Lab
 
 ## Core Concepts
 
 **Station**:
-One of the five self-contained interactive experiences in Stage Lab (Zombie Vote, Superpower, Voice, Rebel Shadow, and Avatar).
+One of the five self-contained interactive experiences in Puppydoo Puppa (Zombie Vote, Superpower, Voice, Rebel Shadow, and Avatar).
 _Avoid_: Mode, demo, page, app
 
 **Display Mode**:
@@ -23,6 +24,14 @@ _Avoid_: Stage mode, fullscreen mode, presentation mode
 **Actor Blackout Mask**:
 The pure-black region covering the live performer's body in Projector Mode so projected visuals do not shine onto or overlap the real actor.
 _Avoid_: Blackout filter, silhouette, cutout, shadow
+
+**Station Settings**:
+The unified settings drawer opened from the bottom toolbar in every Station across both Camera Mode and Projector Mode, exposing mode-relevant visual, sensor, placement, and projector controls.
+_Avoid_: Projector Calibration, options modal, menu
+
+**Quick Guide**:
+The minimal-text, SVG-illustrated how-to-play overlay shown upon entering a Station, whose dismissal immediately starts the Station and which can be reopened anytime from the top-center `วิธีเล่น` capsule.
+_Avoid_: Info drawer, tutorial page, help modal
 
 ## Zombie Vote
 
@@ -45,7 +54,7 @@ _Avoid_: Poll, prompt, vote round
 ## Superpower
 
 **Gesture**:
-A recognized single-hand pose or two-hand formation that automatically triggers a distinct visual superpower without manual mode buttons.
+A recognized single-hand pose or two-hand formation across one or multiple performers that automatically triggers a distinct visual superpower without manual mode buttons.
 _Avoid_: Power mode, preset, button
 
 ## Rebel Shadow

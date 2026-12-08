@@ -169,8 +169,9 @@ export function RebelShadowStation({
   const [isFrozen, setIsFrozen] = useState(false);
   const [shadowScale, setShadowScale] = useState(1.4);
   const [shadowOffset, setShadowOffset] = useState(0);
-  const placementRef = useRef({ scale: 1.4, offset: 0 });
-  placementRef.current = { scale: shadowScale, offset: shadowOffset };
+  const [shadowOffsetY, setShadowOffsetY] = useState(0);
+  const placementRef = useRef({ scale: 1.4, offset: 0, offsetY: 0 });
+  placementRef.current = { scale: shadowScale, offset: shadowOffset, offsetY: shadowOffsetY };
   const [facingMode, setFacingMode] = useState<PreferredFacingMode>('user');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -475,6 +476,7 @@ export function RebelShadowStation({
                 mirrorVideo,
                 shadowScale: placementRef.current.scale,
                 shadowOffsetX: placementRef.current.offset,
+                shadowOffsetY: placementRef.current.offsetY,
               });
 
               // Bounded, downscaled ring-buffer capture for Delayed Rebel
@@ -725,13 +727,43 @@ export function RebelShadowStation({
     </div>
   );
 
-  const renderProjectorCalibrationExtras = () => (
+  const renderSettingsExtras = () => (
     <div className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-xs text-zinc-200">ขนาดเงา
-        <input aria-label="ขนาดเงา" type="range" min="0.5" max="2" step="0.05" value={shadowScale} onChange={event => setShadowScale(Number(event.target.value))} />
+      <div className="flex items-center justify-between text-xs text-zinc-400">
+        <span className="font-medium text-zinc-200">ขนาดและตำแหน่งเงา</span>
+        <button
+          type="button"
+          onClick={() => {
+            setShadowScale(1.4);
+            setShadowOffset(0);
+            setShadowOffsetY(0);
+          }}
+          className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:bg-white/12 hover:text-white"
+        >
+          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+          <span>รีเซ็ต</span>
+        </button>
+      </div>
+      <label className="flex flex-col gap-1 text-xs text-zinc-200">
+        <div className="flex items-center justify-between">
+          <span>ขนาดเงา</span>
+          <span className="font-mono text-zinc-100">{shadowScale.toFixed(2)}x</span>
+        </div>
+        <input aria-label="ขนาดเงา" type="range" min="0.5" max="3" step="0.05" value={shadowScale} onChange={event => setShadowScale(Number(event.target.value))} className="h-2 w-full cursor-pointer accent-amber-400" />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-200">ตำแหน่งเงา
-        <input aria-label="ตำแหน่งเงา" type="range" min="-0.5" max="0.5" step="0.01" value={shadowOffset} onChange={event => setShadowOffset(Number(event.target.value))} />
+      <label className="flex flex-col gap-1 text-xs text-zinc-200">
+        <div className="flex items-center justify-between">
+          <span>ตำแหน่งเงา X</span>
+          <span className="font-mono text-zinc-100">{Math.round(shadowOffset * 100)}%</span>
+        </div>
+        <input aria-label="ตำแหน่งเงา" type="range" min="-0.6" max="0.6" step="0.01" value={shadowOffset} onChange={event => setShadowOffset(Number(event.target.value))} className="h-2 w-full cursor-pointer accent-amber-400" />
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-zinc-200">
+        <div className="flex items-center justify-between">
+          <span>ตำแหน่งเงา Y</span>
+          <span className="font-mono text-zinc-100">{Math.round(shadowOffsetY * 100)}%</span>
+        </div>
+        <input aria-label="ตำแหน่งเงา Y" type="range" min="-0.5" max="0.5" step="0.01" value={shadowOffsetY} onChange={event => setShadowOffsetY(Number(event.target.value))} className="h-2 w-full cursor-pointer accent-amber-400" />
       </label>
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-semibold tracking-[0.14em] text-zinc-400 uppercase">
@@ -809,7 +841,7 @@ export function RebelShadowStation({
       onStart={handleStart}
       topBarExtras={renderTopBarExtras}
       bottomBar={renderBottomBar}
-      projectorCalibrationExtras={renderProjectorCalibrationExtras}
+      settingsExtras={renderSettingsExtras}
     >
       {(ctx) => (
         <RebelShadowStage

@@ -19,7 +19,7 @@ vi.mock('next/link', () => ({
 }));
 
 describe('StageLabHub', () => {
-  it('renders only the Stage Lab title and five visual Station cards linking to canonical routes with zero paragraphs and zero emojis', () => {
+  it('renders only the Puppydoo Puppa title and five visual Station cards linking to canonical routes with zero paragraphs and zero emojis', () => {
     const getUserMedia = vi.fn();
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -29,7 +29,7 @@ describe('StageLabHub', () => {
     const { container } = render(<StageLabHub />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: /Stage Lab/i })
+      screen.getByRole('heading', { level: 1, name: /Puppydoo Puppa/i })
     ).toBeInTheDocument();
 
     const links = screen.getAllByRole('link');

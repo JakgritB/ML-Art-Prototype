@@ -13,7 +13,12 @@ export interface PitchEstimateOptions {
   readonly scratch?: Float32Array;
 }
 
+export const VOICE_MIC_GAIN_MIN = 0.5;
+export const VOICE_MIC_GAIN_MAX = 6.0;
+export const VOICE_MIC_GAIN_DEFAULT = 2.2;
+
 export interface VoiceSignalAnalyzerConfig {
+  readonly inputGain?: number;
   readonly initialNoiseFloorRms?: number;
   readonly minNoiseFloorRms?: number;
   readonly noiseGateMultiplier?: number;
@@ -57,6 +62,8 @@ export interface VoiceAnalysisFrame {
 export interface VoiceSignalAnalyzer {
   startCalibration(nowMs: number, durationMs?: number): void;
   getNoiseFloorRms(): number;
+  setInputGain(gain: number): void;
+  getInputGain(): number;
   analyzeFrame(
     samples: ArrayLike<number>,
     sampleRate: number,
@@ -65,20 +72,21 @@ export interface VoiceSignalAnalyzer {
   reset(): void;
 }
 
-const DEFAULT_INITIAL_NOISE_FLOOR = 0.012;
-const DEFAULT_MIN_NOISE_FLOOR = 0.005;
-const DEFAULT_NOISE_GATE_MULTIPLIER = 1.18;
+const DEFAULT_INITIAL_NOISE_FLOOR = 0.008;
+const DEFAULT_MIN_NOISE_FLOOR = 0.0025;
+const MAX_CALIBRATED_NOISE_FLOOR = 0.08;
+const DEFAULT_NOISE_GATE_MULTIPLIER = 1.15;
 const DEFAULT_CALIBRATION_DURATION_MS = 1000;
 const DEFAULT_MIN_PITCH_HZ = 80;
 const DEFAULT_MAX_PITCH_HZ = 1000;
 const DEFAULT_YIN_THRESHOLD = 0.18;
 const PITCH_NORM_MIN_HZ = 90;
 const PITCH_NORM_MAX_HZ = 720;
-const DEFAULT_SHOUT_MIN_RMS = 0.22;
-const DEFAULT_SHOUT_FLOOR_MULTIPLIER = 4.5;
+const DEFAULT_SHOUT_MIN_RMS = 0.14;
+const DEFAULT_SHOUT_FLOOR_MULTIPLIER = 4.0;
 const DEFAULT_SHOUT_COOLDOWN_MS = 450;
-const DEFAULT_CLAP_MIN_RMS = 0.035;
-const DEFAULT_CLAP_ONSET_RATIO = 2.5;
+const DEFAULT_CLAP_MIN_RMS = 0.025;
+const DEFAULT_CLAP_ONSET_RATIO = 2.4;
 const DEFAULT_CLAP_MIN_HIGH_FREQ_RATIO = 0.25;
 const DEFAULT_CLAP_MIN_CREST_FACTOR = 2.4;
 const DEFAULT_CLAP_COOLDOWN_MS = 260;
@@ -294,11 +302,13 @@ export function createVoiceSignalAnalyzer(
     config.clapMinCrestFactor ?? DEFAULT_CLAP_MIN_CREST_FACTOR;
   const clapCooldownMs = config.clapCooldownMs ?? DEFAULT_CLAP_COOLDOWN_MS;
 
+  let inputGain = clamp(config.inputGain ?? 1, VOICE_MIC_GAIN_MIN, VOICE_MIC_GAIN_MAX);
   let noiseFloorRms = Math.max(minNoiseFloorRms, initialNoiseFloorRms);
   let adaptiveFloorRms = noiseFloorRms;
   let smoothedRms = 0;
   let smoothedNormalizedPitch = 0.35;
   let yinScratch = new Float32Array(1025);
+  let scaledScratch = new Float32Array(2048);
   let lastShoutMs = -Infinity;
   let lastClapMs = -Infinity;
 
@@ -321,6 +331,14 @@ export function createVoiceSignalAnalyzer(
       return noiseFloorRms;
     },
 
+    setInputGain(gain: number) {
+      inputGain = clamp(gain, VOICE_MIC_GAIN_MIN, VOICE_MIC_GAIN_MAX);
+    },
+
+    getInputGain(): number {
+      return inputGain;
+    },
+
     reset() {
       noiseFloorRms = Math.max(minNoiseFloorRms, initialNoiseFloorRms);
       adaptiveFloorRms = noiseFloorRms;
@@ -334,10 +352,22 @@ export function createVoiceSignalAnalyzer(
     },
 
     analyzeFrame(
-      samples: ArrayLike<number>,
+      rawSamples: ArrayLike<number>,
       sampleRate: number,
       timestampMs: number
     ): VoiceAnalysisFrame {
+      let samples: ArrayLike<number> = rawSamples;
+      if (inputGain !== 1 && rawSamples.length > 0) {
+        if (scaledScratch.length < rawSamples.length) {
+          scaledScratch = new Float32Array(rawSamples.length);
+        }
+        const view = scaledScratch.subarray(0, rawSamples.length);
+        for (let i = 0; i < rawSamples.length; i += 1) {
+          view[i] = clamp(rawSamples[i] * inputGain, -1, 1);
+        }
+        samples = view;
+      }
+
       const rawRms = computeRmsLevel(samples);
       const highFreqRatio = computeHighFrequencyRatio(samples, sampleRate);
       const crestFactor = computeCrestFactor(samples, rawRms);
@@ -354,7 +384,11 @@ export function createVoiceSignalAnalyzer(
             calibrationFrameCount > 0
               ? calibrationRmsSum / calibrationFrameCount
               : noiseFloorRms;
-          noiseFloorRms = Math.max(minNoiseFloorRms, avgFloor);
+          noiseFloorRms = clamp(
+            avgFloor,
+            minNoiseFloorRms,
+            MAX_CALIBRATED_NOISE_FLOOR
+          );
           adaptiveFloorRms = noiseFloorRms;
           smoothedRms = 0;
           calibrating = false;
@@ -393,13 +427,13 @@ export function createVoiceSignalAnalyzer(
       const alpha = excessRms > smoothedRms ? 0.5 : 0.2;
       smoothedRms = smoothedRms + alpha * (excessRms - smoothedRms);
 
-      const smoothedLevel = clamp(smoothedRms / 0.28, 0, 1);
+      const smoothedLevel = clamp(smoothedRms / 0.16, 0, 1);
       const whisperIntensity = computeWhisperIntensity(smoothedRms);
 
       let pitchHz: number | null = null;
       let pitchClarity = 0;
 
-      if (excessRms > 0.008) {
+      if (excessRms > 0.004) {
         const neededScratch = Math.ceil(sampleRate / minPitchHz) + 2;
         if (yinScratch.length < neededScratch) {
           yinScratch = new Float32Array(neededScratch);

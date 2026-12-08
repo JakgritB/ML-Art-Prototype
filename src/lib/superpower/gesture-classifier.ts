@@ -16,6 +16,21 @@ export type SuperpowerGesture =
   | 'fist-charge'
   | 'two-hand-arc';
 
+export type SingleHandPose = 'open-palm' | 'index-point' | 'fist-charge' | 'none';
+
+export interface ActiveHandObservation {
+  readonly pose: SingleHandPose;
+  readonly palm: Point2D;
+  readonly indexTip: Point2D;
+  readonly inArc: boolean;
+}
+
+export interface HandArcPair {
+  readonly firstPalm: Point2D;
+  readonly secondPalm: Point2D;
+  readonly distance: number;
+}
+
 export interface RawGestureClassification {
   readonly gesture: SuperpowerGesture;
   readonly primaryPalm: Point2D | null;
@@ -23,6 +38,8 @@ export interface RawGestureClassification {
   readonly indexTip: Point2D | null;
   readonly handDistance: number | null;
   readonly handCount: number;
+  readonly activeHands: readonly ActiveHandObservation[];
+  readonly arcPairs: readonly HandArcPair[];
 }
 
 const REQUIRED_LANDMARK_COUNT = 21;
@@ -50,8 +67,6 @@ const LANDMARK = {
   PINKY_DIP: 19,
   PINKY_TIP: 20,
 } as const;
-
-type SingleHandPose = 'open-palm' | 'index-point' | 'fist-charge' | 'none';
 
 interface AnalyzedHand {
   readonly pose: SingleHandPose;
@@ -257,6 +272,8 @@ export interface GestureClassificationFrame {
   readonly indexTip: Point2D | null;
   readonly handDistance: number | null;
   readonly handCount: number;
+  readonly activeHands?: readonly ActiveHandObservation[];
+  readonly arcPairs?: readonly HandArcPair[];
   readonly events: readonly SuperpowerGestureEvent[];
   readonly timestampMs: number;
 }
@@ -294,6 +311,8 @@ export function classifyRawGesture(
       indexTip: null,
       handDistance: null,
       handCount: 0,
+      activeHands: [],
+      arcPairs: [],
     };
   }
 
@@ -304,6 +323,64 @@ export function classifyRawGesture(
 
   const analyzed = validHands.map(analyzeSingleHand);
 
+  // Greedily pair any open-palm hands within arc distance (supports 1 or multiple performers)
+  const openPalmIndices: number[] = [];
+  for (let i = 0; i < analyzed.length; i += 1) {
+    if (analyzed[i].pose === 'open-palm') {
+      openPalmIndices.push(i);
+    }
+  }
+
+  const candidatePairs: { i: number; j: number; distance: number }[] = [];
+  for (let a = 0; a < openPalmIndices.length; a += 1) {
+    for (let b = a + 1; b < openPalmIndices.length; b += 1) {
+      const i = openPalmIndices[a];
+      const j = openPalmIndices[b];
+      const distance = Math.hypot(
+        analyzed[i].palm.x - analyzed[j].palm.x,
+        analyzed[i].palm.y - analyzed[j].palm.y
+      );
+      if (distance >= minTwoHandDistance && distance <= maxTwoHandDistance) {
+        candidatePairs.push({ i, j, distance });
+      }
+    }
+  }
+  candidatePairs.sort((a, b) => a.distance - b.distance);
+
+  const pairedIndices = new Set<number>();
+  const arcPairs: HandArcPair[] = [];
+  for (const pair of candidatePairs) {
+    if (pairedIndices.has(pair.i) || pairedIndices.has(pair.j)) continue;
+    pairedIndices.add(pair.i);
+    pairedIndices.add(pair.j);
+    arcPairs.push({
+      firstPalm: analyzed[pair.i].palm,
+      secondPalm: analyzed[pair.j].palm,
+      distance: pair.distance,
+    });
+  }
+
+  const activeHands: ActiveHandObservation[] = analyzed.map((hand, idx) => ({
+    pose: hand.pose,
+    palm: hand.palm,
+    indexTip: hand.indexTip,
+    inArc: pairedIndices.has(idx),
+  }));
+
+  if (arcPairs.length > 0) {
+    const primaryPair = arcPairs[0];
+    return {
+      gesture: 'two-hand-arc',
+      primaryPalm: primaryPair.firstPalm,
+      secondaryPalm: primaryPair.secondPalm,
+      indexTip: analyzed[0].indexTip,
+      handDistance: primaryPair.distance,
+      handCount: analyzed.length,
+      activeHands,
+      arcPairs,
+    };
+  }
+
   if (analyzed.length >= 2) {
     const first = analyzed[0];
     const second = analyzed[1];
@@ -311,22 +388,6 @@ export function classifyRawGesture(
       first.palm.x - second.palm.x,
       first.palm.y - second.palm.y
     );
-
-    if (
-      first.pose === 'open-palm' &&
-      second.pose === 'open-palm' &&
-      handDistance >= minTwoHandDistance &&
-      handDistance <= maxTwoHandDistance
-    ) {
-      return {
-        gesture: 'two-hand-arc',
-        primaryPalm: first.palm,
-        secondaryPalm: second.palm,
-        indexTip: first.indexTip,
-        handDistance,
-        handCount: analyzed.length,
-      };
-    }
 
     const active = analyzed.find((hand) => hand.pose !== 'none') ?? first;
     const other = active === first ? second : first;
@@ -337,6 +398,8 @@ export function classifyRawGesture(
       indexTip: active.indexTip,
       handDistance,
       handCount: analyzed.length,
+      activeHands,
+      arcPairs: [],
     };
   }
 
@@ -349,6 +412,8 @@ export function classifyRawGesture(
     indexTip: primary.indexTip,
     handDistance: null,
     handCount: 1,
+    activeHands,
+    arcPairs: [],
   };
 }
 
@@ -380,6 +445,89 @@ export function createGestureClassifier(
     origin: Point2D;
     releasedAtMs: number;
   } | null = null;
+
+  interface TrackedHandSlot {
+    palm: Point2D;
+    indexTip: Point2D;
+    activePose: SingleHandPose;
+    pendingPose: SingleHandPose | null;
+    pendingSinceMs: number;
+    inArc: boolean;
+  }
+
+  let handSlots: TrackedHandSlot[] = [];
+
+  const updateHandSlots = (
+    rawHands: readonly ActiveHandObservation[],
+    nowMs: number
+  ): ActiveHandObservation[] => {
+    const usedSlots = new Set<number>();
+    const nextSlots: TrackedHandSlot[] = [];
+
+    for (const hand of rawHands) {
+      let bestIdx = -1;
+      let bestDist = 0.25;
+      for (let i = 0; i < handSlots.length; i += 1) {
+        if (usedSlots.has(i)) continue;
+        const d = Math.hypot(
+          handSlots[i].palm.x - hand.palm.x,
+          handSlots[i].palm.y - hand.palm.y
+        );
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx >= 0) {
+        usedSlots.add(bestIdx);
+        const slot = handSlots[bestIdx];
+        let nextActivePose = slot.activePose;
+        let nextPendingPose = slot.pendingPose;
+        let nextPendingSince = slot.pendingSinceMs;
+
+        if (hand.pose === nextActivePose) {
+          nextPendingPose = null;
+        } else {
+          if (nextPendingPose !== hand.pose) {
+            nextPendingPose = hand.pose;
+            nextPendingSince = nowMs;
+          }
+          if (nowMs - nextPendingSince >= debounceMs) {
+            nextActivePose = hand.pose;
+            nextPendingPose = null;
+          }
+        }
+
+        nextSlots.push({
+          palm: hand.palm,
+          indexTip: hand.indexTip,
+          activePose: nextActivePose,
+          pendingPose: nextPendingPose,
+          pendingSinceMs: nextPendingSince,
+          inArc: hand.inArc && nextActivePose === 'open-palm',
+        });
+      } else {
+        const immediatePose = debounceMs === 0 ? hand.pose : 'none';
+        nextSlots.push({
+          palm: hand.palm,
+          indexTip: hand.indexTip,
+          activePose: immediatePose,
+          pendingPose: debounceMs === 0 ? null : hand.pose,
+          pendingSinceMs: nowMs,
+          inArc: debounceMs === 0 && hand.inArc && hand.pose === 'open-palm',
+        });
+      }
+    }
+
+    handSlots = nextSlots;
+    return handSlots.map((slot) => ({
+      pose: slot.activePose,
+      palm: slot.palm,
+      indexTip: slot.indexTip,
+      inArc: slot.inArc,
+    }));
+  };
 
   const computeChargeLevel = (nowMs: number): number => {
     if (fistEnteredAtMs === null) return 0;
@@ -480,6 +628,7 @@ export function createGestureClassifier(
 
       const chargeLevel =
         activeGesture === 'fist-charge' ? currentChargeLevel : 0;
+      const debouncedHands = updateHandSlots(raw.activeHands, timestampMs);
 
       return {
         rawGesture: raw.gesture,
@@ -494,6 +643,8 @@ export function createGestureClassifier(
         indexTip: raw.indexTip,
         handDistance: raw.handDistance,
         handCount: raw.handCount,
+        activeHands: debouncedHands,
+        arcPairs: activeGesture === 'two-hand-arc' ? raw.arcPairs : [],
         events,
         timestampMs,
       };
@@ -510,6 +661,7 @@ export function createGestureClassifier(
       fistEnteredAtMs = null;
       currentChargeLevel = 0;
       recentChargedFist = null;
+      handSlots = [];
     },
   };
 }

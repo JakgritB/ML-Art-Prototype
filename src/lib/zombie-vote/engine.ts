@@ -172,10 +172,17 @@ export interface ZombieVoteHostController {
   destroy(): Promise<void>;
 }
 
+export const STAGE_FLOOR_MIN_Y = 0.76;
+export const STAGE_FLOOR_MAX_Y = 0.88;
+
 const SURVIVOR_MAX_HP = 100;
 const SURVIVOR_X = 0.22;
-const SURVIVOR_Y = 0.68;
+const SURVIVOR_Y = 0.82;
 const FLARE_CRITICAL_HP_THRESHOLD = 30;
+
+function clampFloorY(value: number): number {
+  return Math.max(STAGE_FLOOR_MIN_Y, Math.min(STAGE_FLOOR_MAX_Y, value));
+}
 
 interface ActiveWindowInternal {
   readonly windowId: string;
@@ -268,7 +275,7 @@ export function createZombieVoteHostController(
   function spawnZombie(kind: ZombieKind, indexHint: number, startX?: number): ZombieEntity {
     const id = nextZombieId++;
     const laneOffset = ((indexHint * 37) % 100) / 100;
-    const y = 0.12 + laneOffset * 0.76;
+    const y = STAGE_FLOOR_MIN_Y + laneOffset * (STAGE_FLOOR_MAX_Y - STAGE_FLOOR_MIN_Y);
     const baseSpeed =
       kind === 'leaper'
         ? 0.145
@@ -290,7 +297,7 @@ export function createZombieVoteHostController(
       id,
       kind,
       x: startX ?? (kind === 'boss' ? 0.9 : indexHint % 2 === 0 ? 0.04 : 0.96),
-      y: kind === 'boss' ? 0.65 : y,
+      y: kind === 'boss' ? 0.83 : y,
       speed: baseSpeed,
       hp: maxHp,
       maxHp,
@@ -487,13 +494,15 @@ export function createZombieVoteHostController(
         continue;
       }
       z.attackCooldownMs = Math.max(0, z.attackCooldownMs - dtMs * motionScale);
-      const dx = survivor.x - z.x, dy = survivor.y - z.y;
+      const targetFloorY = clampFloorY(survivor.y);
+      const dx = survivor.x - z.x;
+      const dy = targetFloorY - z.y;
       const distance = Math.hypot(dx, dy);
       const stopDistance = 0.08 + z.radius;
       if (distance > stopDistance) {
         const movement = Math.min(distance - stopDistance, z.speed * dtSec * motionScale);
-        z.x += dx / distance * movement;
-        z.y += dy / distance * movement;
+        z.x += (dx / distance) * movement;
+        z.y = clampFloorY(z.y + (dy / distance) * movement);
       } else if (
         z.attackCooldownMs <= 0 &&
         phase !== 'ending' &&
@@ -582,10 +591,11 @@ export function createZombieVoteHostController(
       // Push nearby zombies back with shield shockwave
       for (const z of zombies) {
         if (z.dyingMs === 0) {
-          const dx = z.x - survivor.x, dy = z.y - survivor.y;
+          const dx = z.x - survivor.x;
+          const dy = z.y - clampFloorY(survivor.y);
           const distance = Math.hypot(dx, dy) || 1;
-          z.x = Math.max(0, Math.min(1, z.x + dx / distance * 0.24));
-          z.y = Math.max(0, Math.min(1, z.y + dy / distance * 0.24));
+          z.x = Math.max(0, Math.min(1, z.x + (dx / distance) * 0.24));
+          z.y = clampFloorY(z.y + (dy / distance) * 0.06);
         }
       }
       effects.bannerTextTh = 'โล่พลังงานฟื้นเลือด';

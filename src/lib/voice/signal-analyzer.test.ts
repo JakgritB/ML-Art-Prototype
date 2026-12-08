@@ -3,6 +3,7 @@ import {
   createVoiceSignalAnalyzer,
   estimatePitchHz,
   mapPitchToAuroraHue,
+  VOICE_MIC_GAIN_DEFAULT,
 } from './signal-analyzer';
 
 const SAMPLE_RATE = 48_000;
@@ -257,5 +258,27 @@ describe('Voice Signal Analyzer — Hardware Sensor Seam', () => {
       );
       expect(whistleFrame.clapTriggered).toBe(false);
     }
+  });
+
+  it('responds cleanly to quiet built-in laptop/iPad microphones via default Mic Gain and caps noisy calibration', () => {
+    const analyzer = createVoiceSignalAnalyzer();
+    analyzer.setInputGain(VOICE_MIC_GAIN_DEFAULT);
+    expect(analyzer.getInputGain()).toBeGreaterThanOrEqual(2.0);
+
+    // Typical quiet laptop mic speaking amplitude (~0.025 raw RMS)
+    const quietSpeech = makeSineBuffer(220, 0.036);
+    let speechFrame = analyzer.analyzeFrame(quietSpeech, SAMPLE_RATE, 100);
+    for (let i = 1; i <= 5; i += 1) {
+      speechFrame = analyzer.analyzeFrame(quietSpeech, SAMPLE_RATE, 100 + i * 33);
+    }
+    expect(speechFrame.smoothedLevel).toBeGreaterThan(0.2);
+    expect(speechFrame.pitchHz).not.toBeNull();
+
+    // Calibration in a noisy room caps noiseFloorRms so louder voices still register
+    analyzer.startCalibration(500, 100);
+    const loudRoom = makePseudoNoiseBuffer(0.18, 19);
+    analyzer.analyzeFrame(loudRoom, SAMPLE_RATE, 540);
+    const calibrated = analyzer.analyzeFrame(loudRoom, SAMPLE_RATE, 620);
+    expect(calibrated.noiseFloorRms).toBeLessThanOrEqual(0.08);
   });
 });

@@ -44,8 +44,21 @@ import {
 import { createHostSfxEngine, type HostSfxEngine } from '@/lib/zombie-vote/sfx';
 import { ensureSupabaseRoomTransportRegistered } from '@/lib/zombie-vote/supabase-transport';
 import type { ChoiceId } from '@/lib/zombie-vote/types';
+import type { ProjectorCalibration } from '@/lib/display-mode/display-mode';
+import {
+  createActorBlackoutCompositor,
+  shouldApplyActorBlackoutMask,
+  type ActorBlackoutCompositor,
+} from '@/lib/vision/actor-blackout-mask';
 import { createCameraController, type CameraController } from '@/lib/vision/camera';
-import { createPoseLandmarker, createMonotonicTimestamp } from '@/lib/vision/mediapipe';
+import {
+  createImageSegmenter,
+  createMonotonicTimestamp,
+  createPoseLandmarker,
+  runSegmenterFrameSafely,
+  type ImageSegmenterLike,
+  type ManagedVisionTask,
+} from '@/lib/vision/mediapipe';
 import { createMotionCombat } from '@/lib/zombie-vote/motion-combat';
 import { computeCoverDrawRect } from '@/lib/superpower/vfx-engine';
 
@@ -124,17 +137,28 @@ export function ZombieVoteHost({
   const [connectionStatus, setConnectionStatus] =
     useState<RoomConnectionStatus>('offline-demo');
   const [muted, setMuted] = useState(false);
+  const [virtualBackdropEnabled, setVirtualBackdropEnabled] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraRef = useRef<CameraController | null>(null);
   const mirrorRef = useRef(true);
+  const virtualBackdropRef = useRef(true);
+  const calibrationRef = useRef<ProjectorCalibration>({
+    blackoutMaskEnabled: station.defaultBlackoutEnabled,
+    blackoutPaddingPx: 12,
+    mirror: true,
+    fullscreen: false,
+  });
+  const segmenterRef = useRef<ManagedVisionTask<ImageSegmenterLike> | null>(null);
+  const blackoutCompositorRef = useRef<ActorBlackoutCompositor | null>(null);
   const controllerRef = useRef<ZombieVoteHostController | null>(null);
   const rendererRef = useRef<ZombieVoteRenderer | null>(null);
   const sfxRef = useRef<HostSfxEngine | null>(null);
   const displayModeRef = useRef<StationRenderContext['displayMode']>('ipad');
   const onControllerReadyRef = useRef(onControllerReady);
   onControllerReadyRef.current = onControllerReady;
+  virtualBackdropRef.current = virtualBackdropEnabled;
 
   const timingsKey = useMemo(
     () => (timings ? JSON.stringify(timings) : ''),
@@ -265,10 +289,102 @@ export function ZombieVoteHost({
     const pose = await createPoseLandmarker({ session, numPoses: 1, allowCpuFallback: true });
     const combat = createMotionCombat();
     const nextTimestamp = createMonotonicTimestamp();
+    const nextSegmentTimestamp = createMonotonicTimestamp();
     let lastVideoTime = -1;
     let lastInference = 0;
+    let lastSegmentVideoTime = -1;
+    let lastSegmentInference = 0;
+    let hasCachedCutout = false;
     let lastStream = camera.getStream();
     let lastMirror: boolean | null = null;
+
+    // Reusable offscreen surfaces for live performer cutout over virtual stage backdrop
+    let cutoutCanvas: HTMLCanvasElement | null = null;
+    let maskCanvas: HTMLCanvasElement | null = null;
+    let maskImageData: ImageData | null = null;
+
+    const drawRawVideo = (
+      ctx: CanvasRenderingContext2D,
+      video: HTMLVideoElement,
+      rect: { x: number; y: number; width: number; height: number },
+      width: number,
+      mirror: boolean
+    ) => {
+      ctx.save();
+      if (mirror) {
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    };
+
+    const compositeSegmentedPerformer = (
+      ctx: CanvasRenderingContext2D,
+      video: HTMLVideoElement,
+      segmenter: ImageSegmenterLike,
+      tsMs: number,
+      rect: { x: number; y: number; width: number; height: number },
+      width: number,
+      height: number,
+      mirror: boolean
+    ): boolean => {
+      if (typeof document === 'undefined') return false;
+      let composited = false;
+      runSegmenterFrameSafely(segmenter, video, tsMs, (mask) => {
+        if (!mask) return;
+        if (!cutoutCanvas) cutoutCanvas = document.createElement('canvas');
+        if (!maskCanvas) maskCanvas = document.createElement('canvas');
+        if (cutoutCanvas.width !== width || cutoutCanvas.height !== height) {
+          cutoutCanvas.width = width;
+          cutoutCanvas.height = height;
+        }
+        if (maskCanvas.width !== mask.width || maskCanvas.height !== mask.height) {
+          maskCanvas.width = mask.width;
+          maskCanvas.height = mask.height;
+        }
+        const mCtx = maskCanvas.getContext('2d');
+        const cCtx = cutoutCanvas.getContext('2d');
+        if (!mCtx || !cCtx) return;
+
+        const pixelCount = mask.width * mask.height;
+        if (
+          !maskImageData ||
+          maskImageData.width !== mask.width ||
+          maskImageData.height !== mask.height
+        ) {
+          maskImageData = mCtx.createImageData(mask.width, mask.height);
+        }
+        const rgba = maskImageData.data;
+        const data = mask.data;
+        for (let i = 0; i < pixelCount; i += 1) {
+          const conf = data[i];
+          const alpha = conf <= 0.35 ? 0 : conf >= 0.6 ? 255 : Math.round(((conf - 0.35) / 0.25) * 255);
+          const idx = i * 4;
+          rgba[idx] = 255;
+          rgba[idx + 1] = 255;
+          rgba[idx + 2] = 255;
+          rgba[idx + 3] = alpha;
+        }
+        mCtx.putImageData(maskImageData, 0, 0);
+
+        cCtx.clearRect(0, 0, width, height);
+        cCtx.save();
+        cCtx.globalCompositeOperation = 'source-over';
+        if (mirror) {
+          cCtx.translate(width, 0);
+          cCtx.scale(-1, 1);
+        }
+        cCtx.drawImage(video, rect.x, rect.y, rect.width, rect.height);
+        cCtx.globalCompositeOperation = 'destination-in';
+        cCtx.drawImage(maskCanvas, rect.x, rect.y, rect.width, rect.height);
+        cCtx.restore();
+
+        ctx.drawImage(cutoutCanvas, 0, 0, width, height);
+        composited = true;
+      });
+      return composited;
+    };
 
     if (controller.getState().phase === 'ready') {
       controller.start();
@@ -308,20 +424,22 @@ export function ZombieVoteHost({
               combat.resetTracking();
               lastStream = currentStream;
               lastVideoTime = -1;
+              lastSegmentVideoTime = -1;
+              hasCachedCutout = false;
             }
             const video = videoRef.current;
-            const cameraReady = video && video.readyState >= 2 && video.videoWidth > 0;
-            const mirror = displayModeRef.current === 'ipad' ? camera.getFacingMode() === 'user' : mirrorRef.current;
+            const cameraReady = Boolean(video && video.readyState >= 2 && video.videoWidth > 0);
+            const mode = displayModeRef.current;
+            const mirror = mode === 'ipad' ? camera.getFacingMode() === 'user' : mirrorRef.current;
             if (lastMirror !== null && lastMirror !== mirror) combat.resetTracking();
             lastMirror = mirror;
-            if (cameraReady) {
-              const rect = computeCoverDrawRect(video.videoWidth, video.videoHeight, width, height);
-              if (displayModeRef.current === 'ipad') {
-                ctx.save();
-                if (mirror) { ctx.translate(width, 0); ctx.scale(-1, 1); }
-                ctx.drawImage(video, rect.x, rect.y, rect.width, rect.height);
-                ctx.restore();
-              }
+
+            const rect =
+              cameraReady && video
+                ? computeCoverDrawRect(video.videoWidth, video.videoHeight, width, height)
+                : { x: 0, y: 0, width, height };
+
+            if (cameraReady && video) {
               if (video.currentTime !== lastVideoTime && timestampMs - lastInference >= 50) {
                 lastVideoTime = video.currentTime;
                 lastInference = timestampMs;
@@ -333,7 +451,16 @@ export function ZombieVoteHost({
                       x: (rect.x + (mirror ? 1 - point.x : point.x) * rect.width) / width,
                       y: (rect.y + point.y * rect.height) / height,
                     }));
-                    const motion = combat.update(landmarks, ctrl.getState().zombies.filter(z => z.dyingMs === 0), timestampMs);
+                    const targets = ctrl
+                      .getState()
+                      .zombies.filter(z => z.dyingMs === 0)
+                      .map(z => ({
+                        id: z.id,
+                        x: z.x,
+                        y: z.y - (z.kind === 'boss' ? 0.16 : 0.1),
+                        radius: Math.max(z.radius, z.kind === 'boss' ? 0.11 : 0.065),
+                      }));
+                    const motion = combat.update(landmarks, targets, timestampMs);
                     if (motion.player) ctrl.updatePlayer(motion.player);
                     for (const id of motion.hits) ctrl.hitZombie(id);
                   } finally { result.close?.(); }
@@ -343,15 +470,82 @@ export function ZombieVoteHost({
                 }
               }
             }
-            renderer.render(
-              ctx,
-              width,
-              height,
-              ctrl.getState(),
-              displayModeRef.current,
-              timestampMs * 0.001,
-              displayModeRef.current === 'ipad' && !!cameraReady
-            );
+
+            const state = ctrl.getState();
+            const timeSec = timestampMs * 0.001;
+            const activeSegmenter = segmenterRef.current?.task ?? null;
+
+            if (mode === 'ipad') {
+              if (cameraReady && video) {
+                if (virtualBackdropRef.current && activeSegmenter) {
+                  renderer.renderBackdrop(ctx, width, height, state, 'ipad', timeSec);
+                  const shouldRefreshSegment =
+                    !hasCachedCutout ||
+                    (video.currentTime !== lastSegmentVideoTime &&
+                      timestampMs - lastSegmentInference >= 66);
+                  if (shouldRefreshSegment) {
+                    lastSegmentVideoTime = video.currentTime;
+                    lastSegmentInference = timestampMs;
+                    const ok = compositeSegmentedPerformer(
+                      ctx,
+                      video,
+                      activeSegmenter,
+                      nextSegmentTimestamp(timestampMs),
+                      rect,
+                      width,
+                      height,
+                      mirror
+                    );
+                    if (ok) {
+                      hasCachedCutout = true;
+                    } else {
+                      drawRawVideo(ctx, video, rect, width, mirror);
+                    }
+                  } else if (cutoutCanvas && cutoutCanvas.width > 0 && cutoutCanvas.height > 0) {
+                    ctx.drawImage(cutoutCanvas, 0, 0, width, height);
+                  } else {
+                    drawRawVideo(ctx, video, rect, width, mirror);
+                  }
+                } else {
+                  drawRawVideo(ctx, video, rect, width, mirror);
+                }
+                renderer.renderForeground(ctx, width, height, state, 'ipad', timeSec, true);
+              } else {
+                renderer.render(ctx, width, height, state, 'ipad', timeSec, false);
+              }
+            } else {
+              // Projector Mode: animated stage scenery + eye-level zombies + Actor Blackout Mask
+              renderer.renderBackdrop(ctx, width, height, state, 'projector', timeSec);
+              renderer.renderForeground(ctx, width, height, state, 'projector', timeSec, false);
+              const calibration = calibrationRef.current;
+              if (
+                cameraReady &&
+                video &&
+                shouldApplyActorBlackoutMask('projector', calibration) &&
+                activeSegmenter &&
+                blackoutCompositorRef.current &&
+                video.currentTime !== lastSegmentVideoTime &&
+                timestampMs - lastSegmentInference >= 66
+              ) {
+                lastSegmentVideoTime = video.currentTime;
+                lastSegmentInference = timestampMs;
+                runSegmenterFrameSafely(
+                  activeSegmenter,
+                  video,
+                  nextSegmentTimestamp(timestampMs),
+                  (mask) => {
+                    if (!mask) return;
+                    blackoutCompositorRef.current?.composite(ctx, mask, {
+                      displayMode: 'projector',
+                      calibration,
+                      targetWidth: width,
+                      targetHeight: height,
+                      drawRect: rect,
+                    });
+                  }
+                );
+              }
+            }
           }
         }
       }
@@ -364,6 +558,17 @@ export function ZombieVoteHost({
       running = false;
       window.cancelAnimationFrame(rafId);
       combat.reset();
+      if (cutoutCanvas) {
+        cutoutCanvas.width = 0;
+        cutoutCanvas.height = 0;
+        cutoutCanvas = null;
+      }
+      if (maskCanvas) {
+        maskCanvas.width = 0;
+        maskCanvas.height = 0;
+        maskCanvas = null;
+      }
+      maskImageData = null;
     });
   }, []);
 
@@ -457,6 +662,33 @@ export function ZombieVoteHost({
     );
   };
 
+  const settingsExtras = (ctx: StationRenderContext) => {
+    if (ctx.displayMode !== 'ipad') return null;
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-medium text-zinc-200">
+          ฉากหลังเวทีจำลอง
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-label="ฉากหลังเวทีจำลอง"
+          aria-checked={virtualBackdropEnabled}
+          onClick={() => setVirtualBackdropEnabled((prev) => !prev)}
+          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+            virtualBackdropEnabled ? 'bg-rose-500' : 'bg-zinc-700'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+              virtualBackdropEnabled ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
+    );
+  };
+
   return (
     <StationShell
       station={station}
@@ -464,6 +696,7 @@ export function ZombieVoteHost({
       onStart={handleStart}
       topBarExtras={topBarExtras}
       bottomBar={bottomBar}
+      settingsExtras={settingsExtras}
     >
       {(ctx) => (
         <HostStageSurface
@@ -472,6 +705,10 @@ export function ZombieVoteHost({
           videoRef={videoRef}
           cameraRef={cameraRef}
           mirrorRef={mirrorRef}
+          calibrationRef={calibrationRef}
+          segmenterRef={segmenterRef}
+          blackoutCompositorRef={blackoutCompositorRef}
+          virtualBackdropEnabled={virtualBackdropEnabled}
           displayModeRef={displayModeRef}
           roomCode={roomCode}
           votePath={votePath}
@@ -490,6 +727,10 @@ interface HostStageSurfaceProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   cameraRef: React.MutableRefObject<CameraController | null>;
   mirrorRef: React.MutableRefObject<boolean>;
+  calibrationRef: React.MutableRefObject<ProjectorCalibration>;
+  segmenterRef: React.MutableRefObject<ManagedVisionTask<ImageSegmenterLike> | null>;
+  blackoutCompositorRef: React.MutableRefObject<ActorBlackoutCompositor | null>;
+  virtualBackdropEnabled: boolean;
   displayModeRef: React.MutableRefObject<StationRenderContext['displayMode']>;
   roomCode: string;
   votePath: string;
@@ -504,6 +745,10 @@ function HostStageSurface({
   videoRef,
   cameraRef,
   mirrorRef,
+  calibrationRef,
+  segmenterRef,
+  blackoutCompositorRef,
+  virtualBackdropEnabled,
   displayModeRef,
   roomCode,
   votePath,
@@ -514,7 +759,50 @@ function HostStageSurface({
   useEffect(() => {
     displayModeRef.current = context.displayMode;
     mirrorRef.current = context.calibration.mirror;
-  }, [context.displayMode, context.calibration.mirror, displayModeRef, mirrorRef]);
+    calibrationRef.current = context.calibration;
+  }, [context.displayMode, context.calibration, displayModeRef, mirrorRef, calibrationRef]);
+
+  const needsSegmenter =
+    context.phase === 'active' &&
+    ((context.displayMode === 'ipad' && virtualBackdropEnabled) ||
+      shouldApplyActorBlackoutMask(context.displayMode, context.calibration));
+
+  useEffect(() => {
+    const session = context.session;
+    if (!needsSegmenter || !session) return;
+    let cancelled = false;
+    let managed: ManagedVisionTask<ImageSegmenterLike> | null = null;
+    const compositor = createActorBlackoutCompositor();
+    blackoutCompositorRef.current = compositor;
+
+    void createImageSegmenter({
+      session,
+      allowCpuFallback: true,
+    })
+      .then((result) => {
+        if (cancelled || session.signal.aborted) {
+          result.close();
+          return;
+        }
+        managed = result;
+        segmenterRef.current = result;
+      })
+      .catch(() => {
+        // Gracefully fall back to raw camera feed / non-blackout stage if segmenter cannot initialize.
+      });
+
+    return () => {
+      cancelled = true;
+      if (segmenterRef.current === managed) {
+        segmenterRef.current = null;
+      }
+      managed?.close();
+      if (blackoutCompositorRef.current === compositor) {
+        blackoutCompositorRef.current = null;
+      }
+      compositor.dispose();
+    };
+  }, [needsSegmenter, context.session, segmenterRef, blackoutCompositorRef]);
 
   const previousMode = useRef(context.displayMode);
   useEffect(() => {

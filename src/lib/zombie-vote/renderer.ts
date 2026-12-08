@@ -2,6 +2,23 @@ import type { DisplayMode } from '@/lib/display-mode/display-mode';
 import type { ZombieEntity, ZombieVoteGameState } from './engine';
 
 export interface ZombieVoteRenderer {
+  renderBackdrop(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    state: ZombieVoteGameState,
+    displayMode: DisplayMode,
+    timeSec: number
+  ): void;
+  renderForeground(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    state: ZombieVoteGameState,
+    displayMode: DisplayMode,
+    timeSec: number,
+    cameraView?: boolean
+  ): void;
   render(
     ctx: CanvasRenderingContext2D,
     width: number,
@@ -95,13 +112,13 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
       ctx.fillRect(0, 0, w, h);
     }
 
-    const floorY = Math.round(h * 0.56);
+    const floorY = Math.round(h * 0.7);
 
-    // Stage floor perspective planks
-    ctx.fillStyle = projector ? '#070709' : '#181119';
+    // Stage floor perspective planks (eye-level horizon)
+    ctx.fillStyle = projector ? '#09070b' : '#181119';
     ctx.fillRect(0, floorY, w, h - floorY);
-    ctx.strokeStyle = projector ? 'rgba(239, 68, 68, 0.16)' : 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = projector ? 'rgba(244, 63, 94, 0.24)' : 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(0, floorY);
     ctx.lineTo(w, floorY);
@@ -111,6 +128,10 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
       ctx.lineTo(Math.round(w * 0.5 + (gx - w * 0.5) * 1.9), h);
     }
     ctx.stroke();
+
+    // Backstage proscenium light bars for eye-level depth
+    ctx.fillStyle = projector ? 'rgba(244, 63, 94, 0.14)' : 'rgba(244, 63, 94, 0.18)';
+    ctx.fillRect(Math.round(w * 0.14), Math.round(floorY - h * 0.02), Math.round(w * 0.72), 3);
 
     // Overhead volumetric stage spotlights
     const beamSway = Math.sin(t * 0.7) * w * 0.04;
@@ -153,10 +174,14 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
     projector: boolean,
     t: number
   ): void {
-    const floorY = Math.round(h * 0.57);
+    const floorY = Math.round(h * 0.7);
     if (projector) {
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, w, h);
+      const sky = ctx.createLinearGradient(0, 0, 0, floorY);
+      sky.addColorStop(0, '#000000');
+      sky.addColorStop(0.65, '#071322');
+      sky.addColorStop(1, '#0b1e33');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, floorY);
     } else {
       const sky = ctx.createLinearGradient(0, 0, 0, floorY);
       sky.addColorStop(0, '#040a16');
@@ -240,9 +265,13 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
     projector: boolean,
     t: number
   ): void {
-    const floorY = Math.round(h * 0.58);
+    const floorY = Math.round(h * 0.7);
     if (projector) {
-      ctx.fillStyle = '#000000';
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#000000');
+      bg.addColorStop(0.55, '#120d07');
+      bg.addColorStop(1, '#050403');
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
     } else {
       const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -293,11 +322,11 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
     state: ZombieVoteGameState,
     t: number
   ): void {
-    const floorY = Math.round(h * 0.58);
+    const floorY = Math.round(h * 0.7);
     const doorW = Math.round(w * 0.13);
-    const doorH = Math.round(h * 0.34);
+    const doorH = Math.round(h * 0.36);
     const doorX = Math.round(w * 0.84);
-    const doorY = floorY - doorH + Math.round(h * 0.12);
+    const doorY = floorY - doorH + Math.round(h * 0.08);
 
     const breached =
       state.phase === 'ending' && state.ending === 'breakout-survival';
@@ -447,10 +476,12 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
     projector: boolean
   ): void {
     const zx = Math.round(z.x * w);
-    const zy = Math.round(z.y * h);
+    const footY = Math.round(z.y * h);
     const isBoss = z.kind === 'boss';
-    const scale = isBoss ? 2.15 : z.kind === 'crawler' ? 1.1 : z.kind === 'leaper' ? 0.92 : 1;
-    const unit = Math.max(14, Math.round(Math.min(w, h) * 0.042 * scale * (projector ? 1.5 : 1)));
+    const scale = isBoss ? 1.85 : z.kind === 'crawler' ? 0.96 : z.kind === 'leaper' ? 0.92 : 1;
+    // Human-scale eye-level standing proportions relative to stage height
+    const unit = Math.max(18, Math.round(Math.min(w, h) * 0.068 * scale * (projector ? 1.2 : 1)));
+    const zy = Math.round(footY - unit * 0.92);
     const shamble = Math.sin(t * (z.kind === 'leaper' ? 12 : 6) + z.phaseOffset);
     const bob = Math.round(Math.abs(shamble) * (z.kind === 'leaper' ? -10 : -4));
 
@@ -654,79 +685,111 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
     }
   }
 
+  function renderBackdropImpl(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    state: ZombieVoteGameState,
+    displayMode: DisplayMode,
+    timeSec: number
+  ): void {
+    if (width <= 0 || height <= 0) return;
+    const projector = displayMode === 'projector';
+
+    ctx.save();
+    if (state.effects.screenShake > 0.01) {
+      const mag = state.effects.screenShake * 10;
+      const ox = Math.round(Math.sin(timeSec * 57) * mag);
+      const oy = Math.round(Math.cos(timeSec * 63) * mag);
+      ctx.translate(ox, oy);
+    }
+
+    if (state.act === 1 || state.route === null) {
+      drawTheaterHallBackdrop(ctx, width, height, projector, timeSec);
+    } else if (state.route === 'rooftop') {
+      drawRooftopBackdrop(ctx, width, height, projector, timeSec);
+    } else {
+      drawUndergroundBackdrop(ctx, width, height, projector, timeSec);
+    }
+
+    if (state.act === 3) {
+      drawAct3ExitDoor(ctx, width, height, state, timeSec);
+    }
+    ctx.restore();
+  }
+
+  function renderForegroundImpl(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    state: ZombieVoteGameState,
+    displayMode: DisplayMode,
+    timeSec: number,
+    cameraView = false
+  ): void {
+    if (width <= 0 || height <= 0) return;
+    const projector = displayMode === 'projector';
+
+    ctx.save();
+
+    if (state.effects.screenShake > 0.01) {
+      const mag = state.effects.screenShake * 10;
+      const ox = Math.round(Math.sin(timeSec * 57) * mag);
+      const oy = Math.round(Math.cos(timeSec * 63) * mag);
+      ctx.translate(ox, oy);
+    }
+
+    // Swarm sabotage crimson warning strobe
+    if (state.effects.swarmAlertMs > 0) {
+      const alertAlpha = 0.12 + 0.14 * Math.abs(Math.sin(timeSec * 8));
+      ctx.fillStyle = `rgba(239, 68, 68, ${alertAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Entities sorted back-to-front by floor Y
+    if (!cameraView && !projector) {
+      drawSurvivor(ctx, width, height, state, timeSec);
+    } else if (state.survivor.shieldMs > 0) {
+      const sx = Math.round(state.survivor.x * width);
+      const sy = Math.round(state.survivor.y * height);
+      const radius = Math.round(Math.min(width, height) * 0.14 * (1 + 0.04 * Math.sin(timeSec * 8)));
+      drawGlow(ctx, 'emerald', sx, sy, radius * 1.4, 0.45);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const sortedZombies = [...state.zombies].sort((a, b) => a.y - b.y);
+    for (const z of sortedZombies) {
+      drawZombie(ctx, width, height, z, timeSec, projector);
+    }
+
+    // Sweeping laser action effect
+    if (state.effects.laserSweepProgress !== null) {
+      drawLaserSweep(ctx, width, height, state.effects.laserSweepProgress);
+    }
+
+    // Ending cinematic visuals
+    if (state.phase === 'ending') {
+      drawEndingOverlayVisuals(ctx, width, height, state, timeSec);
+    }
+
+    ctx.restore();
+  }
+
   return {
+    renderBackdrop: renderBackdropImpl,
+    renderForeground: renderForegroundImpl,
+
     render(ctx, width, height, state, displayMode, timeSec, cameraView = false) {
       if (width <= 0 || height <= 0) return;
-      const projector = displayMode === 'projector';
-
-      ctx.save();
-
-      // Subtle screen shake on impact / boss / explosion
-      if (state.effects.screenShake > 0.01) {
-        const mag = state.effects.screenShake * 10;
-        const ox = Math.round(Math.sin(timeSec * 57) * mag);
-        const oy = Math.round(Math.cos(timeSec * 63) * mag);
-        ctx.translate(ox, oy);
+      if (!cameraView) {
+        renderBackdropImpl(ctx, width, height, state, displayMode, timeSec);
       }
-
-      // 1) Act & Route-specific backdrop
-      if (projector) {
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(0, 0, width, height);
-      } else if (cameraView) {
-        // The live camera has already been drawn by the station.
-      } else if (state.act === 1 || state.route === null) {
-        drawTheaterHallBackdrop(ctx, width, height, projector, timeSec);
-      } else if (state.route === 'rooftop') {
-        drawRooftopBackdrop(ctx, width, height, projector, timeSec);
-      } else {
-        drawUndergroundBackdrop(ctx, width, height, projector, timeSec);
-      }
-
-      // Act 3 steel exit gate
-      if (state.act === 3 && !projector && !cameraView) {
-        drawAct3ExitDoor(ctx, width, height, state, timeSec);
-      }
-
-      // Swarm sabotage crimson warning strobe
-      if (state.effects.swarmAlertMs > 0) {
-        const alertAlpha = 0.12 + 0.14 * Math.abs(Math.sin(timeSec * 8));
-        ctx.fillStyle = `rgba(239, 68, 68, ${alertAlpha.toFixed(3)})`;
-        ctx.fillRect(0, 0, width, height);
-      }
-
-      // 2) Entities sorted back-to-front by Y
-      if (!cameraView && !projector) {
-        drawSurvivor(ctx, width, height, state, timeSec);
-      } else if (state.survivor.shieldMs > 0) {
-        const sx = Math.round(state.survivor.x * width);
-        const sy = Math.round(state.survivor.y * height);
-        const radius = Math.round(Math.min(width, height) * 0.14 * (1 + 0.04 * Math.sin(timeSec * 8)));
-        drawGlow(ctx, 'emerald', sx, sy, radius * 1.4, 0.45);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-      const sortedZombies = [...state.zombies].sort((a, b) => a.y - b.y);
-      for (const z of sortedZombies) {
-        drawZombie(ctx, width, height, z, timeSec, projector);
-      }
-
-      // 3) Sweeping laser action effect
-      if (state.effects.laserSweepProgress !== null) {
-        drawLaserSweep(ctx, width, height, state.effects.laserSweepProgress);
-      }
-
-      // 4) Ending cinematic visuals
-      if (state.phase === 'ending') {
-        drawEndingOverlayVisuals(ctx, width, height, state, timeSec);
-      }
-
-      ctx.restore();
+      renderForegroundImpl(ctx, width, height, state, displayMode, timeSec, cameraView);
     },
 
     dispose() {

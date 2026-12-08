@@ -3,25 +3,23 @@
 import Link from 'next/link';
 import {
   ArrowLeft,
-  Camera,
   FlipHorizontal2,
-  Info,
+  HelpCircle,
   Loader2,
   Maximize2,
-  Mic,
   Minimize2,
   Play,
   Projector,
   RotateCcw,
   ShieldAlert,
   SlidersHorizontal,
-  Sparkles,
   Tablet,
   UserX,
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useReducer, useState } from 'react';
+import { QuickGuide } from '@/components/station/QuickGuide';
 import {
   BLACKOUT_PADDING_MAX,
   BLACKOUT_PADDING_MIN,
@@ -32,6 +30,7 @@ import {
   type PreferredFacingMode,
   type ProjectorCalibration,
 } from '@/lib/display-mode/display-mode';
+import { primeSessionMediaPermissions } from '@/lib/lifecycle/permission-primer';
 import {
   StationCoordinator,
   type StationLifecyclePhase,
@@ -70,6 +69,7 @@ export interface StationShellProps {
   coordinator?: StationCoordinator;
   topBarExtras?: StationSlot;
   bottomBar?: StationSlot;
+  settingsExtras?: StationSlot;
   projectorCalibrationExtras?: StationSlot;
   demoFallbackAction?: DemoFallbackAction;
   children: StationSlot;
@@ -82,23 +82,13 @@ function renderSlot(slot: StationSlot | undefined, ctx: StationRenderContext): R
   return slot ?? null;
 }
 
-function StartIcon({ kind }: { kind: StationDefinition['startKind'] }) {
-  switch (kind) {
-    case 'camera':
-      return <Camera className="h-5 w-5" aria-hidden="true" />;
-    case 'microphone':
-      return <Mic className="h-5 w-5" aria-hidden="true" />;
-    case 'play':
-      return <Play className="h-5 w-5" aria-hidden="true" />;
-  }
-}
-
 export function StationShell({
   station,
   onStart,
   coordinator,
   topBarExtras,
   bottomBar,
+  settingsExtras,
   projectorCalibrationExtras,
   demoFallbackAction,
   children,
@@ -124,7 +114,6 @@ export function StationShell({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (displayState.displayMode !== 'projector') return;
       const target = event.target as HTMLElement | null;
       if (
         isCalibrationShortcutKey({
@@ -177,8 +166,16 @@ export function StationShell({
   }, [displayState.calibration.fullscreen]);
 
   const handleStart = useCallback(() => {
-    void lifecycle.start(onStart);
-  }, [lifecycle, onStart]);
+    void lifecycle.start(async (session) => {
+      await primeSessionMediaPermissions({
+        facingMode: displayState.preferredFacingMode,
+      });
+      if (session.signal.aborted) return;
+      if (onStart) {
+        await onStart(session);
+      }
+    });
+  }, [displayState.preferredFacingMode, lifecycle, onStart]);
 
   const handleResume = useCallback(() => {
     void lifecycle.resume(onStart);
@@ -202,8 +199,8 @@ export function StationShell({
 
   const renderedTopExtras = renderSlot(topBarExtras, renderContext);
   const renderedBottomBar = renderSlot(bottomBar, renderContext);
-  const renderedCalibrationExtras = renderSlot(
-    projectorCalibrationExtras,
+  const renderedSettingsExtras = renderSlot(
+    settingsExtras ?? projectorCalibrationExtras,
     renderContext
   );
 
@@ -234,7 +231,7 @@ export function StationShell({
               className="inline-flex h-10 items-center gap-2 rounded-full border border-white/12 bg-black/55 px-3.5 text-sm font-medium text-zinc-100 backdrop-blur-md transition hover:border-white/25 hover:bg-black/75"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Stage Lab</span>
+              <span className="hidden sm:inline">Puppydoo Puppa</span>
             </Link>
 
             <div className="inline-flex h-10 items-center gap-2 rounded-full border border-white/10 bg-black/45 px-3.5 backdrop-blur-md">
@@ -250,6 +247,24 @@ export function StationShell({
                 {station.subtitleEn}
               </span>
             </div>
+          </div>
+
+          {/* Prominent Top-Center Quick Guide Capsule */}
+          <div className="pointer-events-auto sm:absolute sm:left-1/2 sm:-translate-x-1/2">
+            <button
+              type="button"
+              aria-label="วิธีเล่น"
+              aria-expanded={infoOpen}
+              onClick={() => setInfoOpen((prev) => !prev)}
+              className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-xs font-semibold tracking-wide backdrop-blur-md transition ${
+                infoOpen
+                  ? 'border-white/40 bg-white text-zinc-950 shadow-[0_0_24px_rgba(255,255,255,0.25)]'
+                  : 'border-white/25 bg-black/70 text-white shadow-[0_0_20px_rgba(0,0,0,0.4)] hover:border-white/40 hover:bg-black/85'
+              }`}
+            >
+              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              <span>วิธีเล่น</span>
+            </button>
           </div>
 
           <div className="pointer-events-auto flex items-center gap-2">
@@ -295,90 +310,17 @@ export function StationShell({
                 <span>Projector Mode</span>
               </button>
             </div>
-
-            {displayState.displayMode === 'projector' && !displayState.calibrationOpen && (
-              <button
-                type="button"
-                aria-label="เปิดแผงปรับเทียบโปรเจกเตอร์"
-                onClick={() => dispatchDisplay({ type: 'TOGGLE_CALIBRATION' })}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-black/55 text-zinc-200 backdrop-blur-md transition hover:border-white/25 hover:bg-black/75 hover:text-white"
-              >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              aria-label="ข้อมูลสเตชัน"
-              aria-expanded={infoOpen}
-              onClick={() => setInfoOpen((prev) => !prev)}
-              className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition ${
-                infoOpen
-                  ? 'border-white/30 bg-white text-zinc-950'
-                  : 'border-white/12 bg-black/55 text-zinc-200 hover:border-white/25 hover:bg-black/75 hover:text-white'
-              }`}
-            >
-              <Info className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         </header>
       )}
 
-      {/* Closed-by-default (i) Station Info Drawer */}
-      {chromeVisible && infoOpen && (
-        <aside
-          role="dialog"
-          aria-label="ข้อมูลสเตชัน"
-          className="fixed top-16 right-3 z-30 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-4 rounded-3xl border border-white/15 bg-[#10121a]/95 p-5 text-sm text-zinc-200 shadow-2xl backdrop-blur-xl sm:top-20 sm:right-4"
-        >
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <div className="flex flex-col">
-              <span className="font-semibold text-white">{station.titleTh}</span>
-              <span
-                className="text-[11px] font-medium tracking-[0.18em] uppercase"
-                style={{ color: station.accentHex }}
-              >
-                {station.subtitleEn}
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label="ปิดข้อมูลสเตชัน"
-              onClick={() => setInfoOpen(false)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-300 transition hover:bg-white/15 hover:text-white"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.16em] text-zinc-400 uppercase">
-              วิธีทดลองเล่น
-            </span>
-            <ul className="flex flex-col gap-2 text-xs leading-relaxed text-zinc-200">
-              {station.playHintsTh.map((hint) => (
-                <li key={hint} className="flex items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: station.accentHex }}
-                  />
-                  <span>{hint}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.16em] text-zinc-300 uppercase">
-              <Sparkles className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-              <span>ต่อยอดสู่เวทีจริง</span>
-            </div>
-            <span className="text-xs leading-relaxed text-zinc-300">
-              {station.stageIdeaTh}
-            </span>
-          </div>
-        </aside>
+      {/* Reopenable SVG Quick Guide overlay (from top-center วิธีเล่น capsule) */}
+      {infoOpen && lifecycle.snapshot.phase !== 'idle' && (
+        <QuickGuide
+          station={station}
+          mode="overlay"
+          onDismiss={() => setInfoOpen(false)}
+        />
       )}
 
       {/* Discreet Projector Mode corner tap hotspot when chrome is auto-hidden */}
@@ -387,7 +329,7 @@ export function StationShell({
         !chromeVisible && (
         <button
           type="button"
-          aria-label="เปิดแผงปรับเทียบโปรเจกเตอร์"
+          aria-label="เปิดตั้งค่าสเตชัน"
           onClick={() => dispatchDisplay({ type: 'TOGGLE_CALIBRATION' })}
           className="fixed top-0 right-0 z-30 flex h-14 w-14 items-center justify-center rounded-bl-2xl text-zinc-500 opacity-0 transition hover:bg-white/10 hover:opacity-40 focus-visible:opacity-80 focus-visible:outline-2 focus-visible:outline-white"
         >
@@ -395,23 +337,21 @@ export function StationShell({
         </button>
       )}
 
-      {/* Projector Calibration Drawer (toggled via keyboard H or corner tap) */}
-      {displayState.displayMode === 'projector' && displayState.calibrationOpen && (
+      {/* Unified Station Settings Drawer (usable in both Camera Mode and Projector Mode) */}
+      {displayState.calibrationOpen && (
         <aside
           role="dialog"
-          aria-label="Projector Calibration"
-          className="fixed top-4 right-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-3xl border border-white/15 bg-[#0c0d12]/95 p-5 text-sm text-zinc-100 shadow-2xl backdrop-blur-xl"
+          aria-label="ตั้งค่าสเตชัน"
+          className="fixed right-4 bottom-20 z-40 flex max-h-[calc(100dvh-7rem)] w-80 max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto rounded-3xl border border-white/15 bg-[#0c0d12]/95 p-5 text-sm text-zinc-100 shadow-2xl backdrop-blur-xl"
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-2">
-              <Projector className="h-4 w-4 text-zinc-300" aria-hidden="true" />
-              <span className="font-semibold text-white">
-                Projector Calibration
-              </span>
+              <SlidersHorizontal className="h-4 w-4 text-zinc-300" aria-hidden="true" />
+              <span className="font-semibold text-white">ตั้งค่าสเตชัน</span>
             </div>
             <button
               type="button"
-              aria-label="ปิดแผงปรับเทียบโปรเจกเตอร์"
+              aria-label="ปิดตั้งค่าสเตชัน"
               onClick={() =>
                 dispatchDisplay({ type: 'SET_CALIBRATION_OPEN', open: false })
               }
@@ -422,7 +362,7 @@ export function StationShell({
           </div>
 
           <div className="flex flex-col gap-3.5">
-            {station.supportsBlackout && (
+            {displayState.displayMode === 'projector' && station.supportsBlackout && (
               <>
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-zinc-200">
@@ -532,9 +472,9 @@ export function StationShell({
               </span>
             </button>
 
-            {renderedCalibrationExtras && (
+            {renderedSettingsExtras && (
               <div className="border-t border-white/10 pt-3">
-                {renderedCalibrationExtras}
+                {renderedSettingsExtras}
               </div>
             )}
           </div>
@@ -543,12 +483,24 @@ export function StationShell({
             <button
               type="button"
               onClick={() =>
-                dispatchDisplay({ type: 'SET_DISPLAY_MODE', mode: 'ipad' })
+                dispatchDisplay({
+                  type: 'SET_DISPLAY_MODE',
+                  mode: displayState.displayMode === 'projector' ? 'ipad' : 'projector',
+                })
               }
               className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
             >
-              <Tablet className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Camera Mode</span>
+              {displayState.displayMode === 'projector' ? (
+                <>
+                  <Tablet className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Camera Mode</span>
+                </>
+              ) : (
+                <>
+                  <Projector className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Projector Mode</span>
+                </>
+              )}
             </button>
             <Link
               href="/"
@@ -563,32 +515,13 @@ export function StationShell({
         </aside>
       )}
 
-      {/* Idle 1-tap start overlay */}
+      {/* Entry Visual SVG Quick Guide (dismissing starts the Station immediately) */}
       {lifecycle.snapshot.phase === 'idle' && (
-        <div className="fixed inset-0 z-10 flex flex-col items-center justify-center bg-[#08090d]/80 px-6 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-6 text-center">
-            <div className="flex flex-col items-center gap-1">
-              <span
-                className="text-xs font-medium tracking-[0.24em] uppercase"
-                style={{ color: station.accentHex }}
-              >
-                {station.subtitleEn}
-              </span>
-              <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                {station.titleTh}
-              </h1>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleStart}
-              className="inline-flex min-h-14 items-center gap-3 rounded-full bg-white px-8 py-3.5 text-base font-semibold text-zinc-950 shadow-[0_0_32px_rgba(255,255,255,0.2)] transition hover:scale-[1.02] hover:bg-zinc-100 active:scale-[0.98]"
-            >
-              <StartIcon kind={station.startKind} />
-              <span>{station.startActionLabel}</span>
-            </button>
-          </div>
-        </div>
+        <QuickGuide
+          station={station}
+          mode="entry"
+          onDismiss={handleStart}
+        />
       )}
 
       {/* Starting transition indicator */}
@@ -678,10 +611,26 @@ export function StationShell({
         </div>
       )}
 
-      {/* Optional floating bottom bar */}
-      {chromeVisible && renderedBottomBar && (
+      {/* Unified floating bottom bar + Station Settings button (both Display Modes) */}
+      {chromeVisible && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center p-3 sm:p-4">
-          <div className="pointer-events-auto">{renderedBottomBar}</div>
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+            {renderedBottomBar}
+            <button
+              type="button"
+              aria-label="ตั้งค่าสเตชัน"
+              aria-expanded={displayState.calibrationOpen}
+              onClick={() => dispatchDisplay({ type: 'TOGGLE_CALIBRATION' })}
+              className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-xs font-semibold backdrop-blur-md transition ${
+                displayState.calibrationOpen
+                  ? 'border-white/35 bg-white text-zinc-950 shadow-lg'
+                  : 'border-white/15 bg-black/65 text-zinc-100 hover:border-white/30 hover:bg-black/80'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>ตั้งค่า</span>
+            </button>
+          </div>
         </div>
       )}
     </div>

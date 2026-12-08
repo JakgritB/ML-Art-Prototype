@@ -7,6 +7,8 @@ import {
   createZombieVoteHostController,
   DEFAULT_TIMINGS,
   ENDING_METADATA,
+  STAGE_FLOOR_MAX_Y,
+  STAGE_FLOOR_MIN_Y,
   type ZombieVoteHostController,
 } from './engine';
 import {
@@ -521,6 +523,25 @@ describe('Zombie Vote Engine — Room Transport Seam', () => {
     }
 
     await voter.disconnect();
+    await host.destroy();
+  });
+
+  it('keeps all spawned and moving zombies grounded within the eye-level 2D stage floor band', async () => {
+    const transport = createInMemoryRoomTransport({ useBroadcastChannel: false });
+    const host = createZombieVoteHostController({
+      roomCode: 'FLR1',
+      transport,
+    });
+    host.start();
+    // Even if the player's pose hip is high up in the frame, zombies stay on the eye-level stage floor
+    host.updatePlayer({ x: 0.5, y: 0.25 });
+    advance(host, 2_000);
+    const zombies = host.getState().zombies;
+    expect(zombies.length).toBeGreaterThan(0);
+    for (const z of zombies) {
+      expect(z.y).toBeGreaterThanOrEqual(STAGE_FLOOR_MIN_Y);
+      expect(z.y).toBeLessThanOrEqual(STAGE_FLOOR_MAX_Y);
+    }
     await host.destroy();
   });
 

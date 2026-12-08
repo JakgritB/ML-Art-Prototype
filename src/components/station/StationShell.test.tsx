@@ -176,19 +176,19 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
     expect(screen.getByTestId('stage-state')).toHaveTextContent(
       'projector|mask:true|pad:12|mirror:false'
     );
-    // Calibration drawer starts closed
+    // Station Settings drawer starts closed
     expect(
-      screen.queryByRole('dialog', { name: /Projector Calibration/i })
+      screen.queryByRole('dialog', { name: /ตั้งค่าสเตชัน/i })
     ).not.toBeInTheDocument();
 
-    // Press keyboard 'H' to reveal calibration panel
+    // Press keyboard 'H' to reveal Station Settings drawer
     await user.keyboard('h');
     const dialog = screen.getByRole('dialog', {
-      name: /Projector Calibration/i,
+      name: /ตั้งค่าสเตชัน/i,
     });
     expect(dialog).toBeInTheDocument();
     expect(screen.getByTestId('avatar-calibration-extra')).toBeInTheDocument();
-    assertDomHasNoEmojis(container, 'Projector calibration drawer');
+    assertDomHasNoEmojis(container, 'Station Settings drawer');
 
     // Toggle Actor Blackout Mask off, adjust padding to 28 px, toggle Mirror on, tap Fullscreen
     const blackoutSwitch = screen.getByRole('switch', {
@@ -215,21 +215,21 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
       'projector|mask:false|pad:28|mirror:true'
     );
 
-    // Press 'H' again to hide calibration panel, then re-open via discreet corner tap
+    // Press 'H' again to hide Station Settings, then re-open via bottom-bar settings button
     await user.keyboard('H');
     expect(
-      screen.queryByRole('dialog', { name: /Projector Calibration/i })
+      screen.queryByRole('dialog', { name: /ตั้งค่าสเตชัน/i })
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole('button', { name: /เปิดแผงปรับเทียบโปรเจกเตอร์/i })
+      screen.getByRole('button', { name: /ตั้งค่าสเตชัน/i })
     );
     expect(
-      screen.getByRole('dialog', { name: /Projector Calibration/i })
+      screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })
     ).toBeInTheDocument();
 
-    // Switch back to iPad Mode from calibration drawer
-    await user.click(within(screen.getByRole('dialog', { name: /Projector Calibration/i })).getByRole('button', { name: /Camera Mode/i }));
+    // Switch back to Camera Mode from Station Settings drawer
+    await user.click(within(screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })).getByRole('button', { name: /Camera Mode/i }));
     expect(shellRoot).toHaveAttribute('data-display-mode', 'ipad');
     expect(screen.getByTestId('stage-state')).toHaveTextContent(
       'ipad|mask:false|pad:28|mirror:true'
@@ -311,41 +311,45 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
     expect(runCount).toBe(3);
   });
 
-  it('keeps the (i) info drawer closed by default and toggles concise play hints and stage ideas on tap', async () => {
+  it('shows visual Quick Guide on entry, starts immediately when closed via X, and reopens via top-center วิธีเล่น capsule without restarting', async () => {
     const user = userEvent.setup();
     const coordinator = new StationCoordinator();
     const station = getStationById('zombie-vote');
+    const onStart = vi.fn();
 
     const { container } = render(
-      <StationShell station={station} coordinator={coordinator}>
-        <div />
+      <StationShell station={station} coordinator={coordinator} onStart={onStart}>
+        {({ phase }) => <div data-testid="stage-phase">{phase}</div>}
       </StationShell>
     );
 
-    // Closed by default — primary stage must stay uncluttered
-    expect(
-      screen.queryByRole('dialog', { name: /ข้อมูลสเตชัน/i })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(station.stageIdeaTh)).not.toBeInTheDocument();
+    // Entry Quick Guide is shown on idle with visual SVG tiles
+    const entryGuide = screen.getByRole('dialog', { name: /วิธีเล่น/i });
+    expect(entryGuide).toBeInTheDocument();
+    expect(entryGuide.querySelector('svg')).not.toBeNull();
+    assertDomHasNoEmojis(container, 'StationShell entry Quick Guide');
 
-    const infoButton = screen.getByRole('button', { name: /ข้อมูลสเตชัน/i });
-    expect(infoButton).toHaveAttribute('aria-expanded', 'false');
+    // Dismissing entry Quick Guide via X starts the Station immediately (1 tap)
+    await user.click(screen.getByRole('button', { name: /ปิดวิธีเล่น/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('stage-phase')).toHaveTextContent('active');
+    });
+    expect(onStart).toHaveBeenCalledTimes(1);
 
-    await user.click(infoButton);
+    // Reopen Quick Guide via top-center วิธีเล่น capsule without restarting session
+    const guideCapsule = screen.getByRole('button', { name: 'วิธีเล่น' });
+    expect(guideCapsule).toHaveAttribute('aria-expanded', 'false');
+    await user.click(guideCapsule);
+    expect(guideCapsule).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog', { name: /วิธีเล่น/i })).toBeInTheDocument();
+    assertDomHasNoEmojis(container, 'StationShell Quick Guide overlay');
 
-    expect(infoButton).toHaveAttribute('aria-expanded', 'true');
-    const drawer = screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i });
-    expect(drawer).toHaveTextContent(station.playHintsTh[0]);
-    expect(drawer).toHaveTextContent(station.stageIdeaTh);
-    assertDomHasNoEmojis(container, 'StationShell info drawer open');
-
-    await user.click(screen.getByRole('button', { name: /ปิดข้อมูลสเตชัน/i }));
-    expect(
-      screen.queryByRole('dialog', { name: /ข้อมูลสเตชัน/i })
-    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /ปิดวิธีเล่น/i }));
+    expect(screen.queryByRole('dialog', { name: /วิธีเล่น/i })).not.toBeInTheDocument();
+    expect(onStart).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps info drawer, Projector Calibration panel, and error overlay visible past 5s and keeps (i) clickable in Projector Mode', async () => {
+  it('keeps Quick Guide, Station Settings (in both Camera and Projector Mode), and error overlay visible past 5s', async () => {
     vi.useFakeTimers();
     try {
       const coordinator = new StationCoordinator();
@@ -357,41 +361,48 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
       );
 
       // Start station into active phase
-      fireEvent.click(screen.getByRole('button', { name: station.startActionLabel }));
+      fireEvent.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
       await act(async () => {
         await Promise.resolve();
       });
 
-      // Open (i) info drawer -> must NOT auto-hide after 5s
-      fireEvent.click(screen.getByRole('button', { name: /ข้อมูลสเตชัน/i }));
-      expect(screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i })).toBeInTheDocument();
+      // Open วิธีเล่น Quick Guide -> must NOT auto-hide after 5s
+      fireEvent.click(screen.getByRole('button', { name: 'วิธีเล่น' }));
+      expect(screen.getByRole('dialog', { name: /วิธีเล่น/i })).toBeInTheDocument();
       act(() => {
         vi.advanceTimersByTime(6_000);
       });
-      expect(screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /วิธีเล่น/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /ปิดวิธีเล่น/i }));
 
-      // Close (i), switch to Projector Mode, confirm (i) is still directly clickable (not blocked by corner hotspot)
-      fireEvent.click(screen.getByRole('button', { name: /ปิดข้อมูลสเตชัน/i }));
+      // Open Station Settings in Camera Mode -> must stay visible past 5s
+      fireEvent.click(screen.getByRole('button', { name: /ตั้งค่าสเตชัน/i }));
+      expect(screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(6_000);
+      });
+      expect(screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /ปิดตั้งค่าสเตชัน/i }));
+
+      // Switch to Projector Mode, confirm วิธีเล่น and Station Settings work
       fireEvent.click(screen.getByRole('button', { name: /Projector Mode/i }));
-      fireEvent.click(screen.getByRole('button', { name: /ข้อมูลสเตชัน/i }));
-      expect(screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: /ปิดข้อมูลสเตชัน/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'วิธีเล่น' }));
+      expect(screen.getByRole('dialog', { name: /วิธีเล่น/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /ปิดวิธีเล่น/i }));
 
-      // Open Projector Calibration -> must NOT auto-hide after 5s
-      fireEvent.click(screen.getByRole('button', { name: /เปิดแผงปรับเทียบโปรเจกเตอร์/i }));
-      expect(screen.getByRole('dialog', { name: /Projector Calibration/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /ตั้งค่าสเตชัน/i }));
+      expect(screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })).toBeInTheDocument();
       act(() => {
         vi.advanceTimersByTime(6_000);
       });
-      expect(screen.getByRole('dialog', { name: /Projector Calibration/i })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /ตั้งค่าสเตชัน/i })).toBeInTheDocument();
 
-      // Close calibration -> controls auto-hide after 5s and corner hotspot appears
-      fireEvent.click(screen.getByRole('button', { name: /ปิดแผงปรับเทียบโปรเจกเตอร์/i }));
+      // Close settings -> controls auto-hide after 5s
+      fireEvent.click(screen.getByRole('button', { name: /ปิดตั้งค่าสเตชัน/i }));
       act(() => {
         vi.advanceTimersByTime(5_100);
       });
-      expect(screen.queryByRole('button', { name: /ข้อมูลสเตชัน/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /เปิดแผงปรับเทียบโปรเจกเตอร์/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'วิธีเล่น' })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

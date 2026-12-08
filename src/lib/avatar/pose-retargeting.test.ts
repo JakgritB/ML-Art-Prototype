@@ -6,8 +6,11 @@ import {
   AVATAR_STYLES,
   AVATAR_X_OFFSET_MAX,
   AVATAR_X_OFFSET_MIN,
+  AVATAR_Y_OFFSET_MAX,
+  AVATAR_Y_OFFSET_MIN,
   clampAvatarScale,
   clampAvatarXOffset,
+  clampAvatarYOffset,
   computeStageProjectionRect,
   createAvatarPoseEngine,
   createIdleAvatarSkeleton,
@@ -226,7 +229,7 @@ describe('Avatar Pose Retargeting Engine — Hardware Sensor Seam', () => {
     expect(lostLong.poseConfidence).toBe(0);
   });
 
-  it('applies mirroring, clamped Projector X-offset (-0.45..+0.45), and clamped Scale (0.5..1.6) cleanly', () => {
+  it('applies mirroring, clamped X-offset (-0.60..+0.60), Y-offset (-0.50..+0.50), and Scale (0.5..3.0) cleanly', () => {
     const engine = createAvatarPoseEngine();
     // Performer stands slightly off-center (x = 0.4) with clockwise raw ear tilt
     const landmarks = createSyntheticPose({
@@ -279,20 +282,25 @@ describe('Avatar Pose Retargeting Engine — Hardware Sensor Seam', () => {
     expect(sideBySide.shoulderWidth).toBeCloseTo(0.2 * 1.4, 4);
     expect(sideBySide.torsoLength).toBeCloseTo(0.24 * 1.4, 4);
 
-    // Out-of-bounds values clamp strictly to [-0.45..+0.45] and [0.5..1.6]
+    // Out-of-bounds values clamp strictly to [-0.60..+0.60], [-0.50..+0.50], and [0.5..3.0]
     expect(clampAvatarXOffset(-1.2)).toBe(AVATAR_X_OFFSET_MIN);
     expect(clampAvatarXOffset(0.95)).toBe(AVATAR_X_OFFSET_MAX);
     expect(clampAvatarXOffset(Number.NaN)).toBe(0);
+    expect(clampAvatarYOffset(-1.2)).toBe(AVATAR_Y_OFFSET_MIN);
+    expect(clampAvatarYOffset(1.2)).toBe(AVATAR_Y_OFFSET_MAX);
+    expect(clampAvatarYOffset(Number.NaN)).toBe(0);
     expect(clampAvatarScale(0.1)).toBe(AVATAR_SCALE_MIN);
-    expect(clampAvatarScale(3.5)).toBe(AVATAR_SCALE_MAX);
+    expect(clampAvatarScale(4.5)).toBe(AVATAR_SCALE_MAX);
     expect(clampAvatarScale(Number.NaN)).toBe(1);
 
     const clampedFrame = engine.update(landmarks, 1048, {
       mirror: false,
       xOffset: 2.0,
+      yOffset: -2.0,
       scale: 0.1,
     });
-    expect(clampedFrame.xOffset).toBe(0.45);
+    expect(clampedFrame.xOffset).toBe(0.6);
+    expect(clampedFrame.yOffset).toBe(-0.5);
     expect(clampedFrame.scale).toBe(0.5);
     expect(clampedFrame.shoulderWidth).toBeCloseTo(0.2 * 0.5, 4);
 
@@ -300,14 +308,17 @@ describe('Avatar Pose Retargeting Engine — Hardware Sensor Seam', () => {
     const reprojected = engine.snapshot(1056, {
       mirror: true,
       xOffset: -0.2,
-      scale: 1.25,
+      yOffset: 0.25,
+      scale: 2.4,
     });
     expect(reprojected.hasPose).toBe(true);
     expect(reprojected.mirrored).toBe(true);
     expect(reprojected.xOffset).toBeCloseTo(-0.2, 4);
-    expect(reprojected.scale).toBeCloseTo(1.25, 4);
+    expect(reprojected.yOffset).toBeCloseTo(0.25, 4);
+    expect(reprojected.scale).toBeCloseTo(2.4, 4);
     expect(reprojected.torsoCenter.x).toBeCloseTo(0.6 - 0.2, 4);
-    expect(reprojected.shoulderWidth).toBeCloseTo(0.2 * 1.25, 4);
+    expect(reprojected.torsoCenter.y).toBeCloseTo(base.torsoCenter.y + 0.25, 4);
+    expect(reprojected.shoulderWidth).toBeCloseTo(0.2 * 2.4, 4);
   });
 
   it('defines the three canonical Avatar styles (Cyber, Puppet, Mascot) with zero emojis, stage aspect projection, and idle stance', () => {

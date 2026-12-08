@@ -153,7 +153,7 @@ test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => 
     );
     await expect(voterPage.getByText('รอช่วงโหวตถัดไป')).toBeVisible();
 
-    // Verify Projector Mode on Zombie Vote: pure #000000 backdrop, hidden controls, no Actor Blackout Mask
+    // Verify Projector Mode on Zombie Vote: pure #000000 backdrop + Actor Blackout Mask in Station Settings
     await hostPage.getByRole('button', { name: 'Projector Mode' }).click();
     await expect(shell).toHaveAttribute('data-display-mode', 'projector');
     const bgColor = await shell.evaluate(
@@ -164,11 +164,11 @@ test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => 
 
     await hostPage.keyboard.press('h');
     await expect(
-      hostPage.getByRole('dialog', { name: 'Projector Calibration' })
+      hostPage.getByRole('dialog', { name: 'ตั้งค่าสเตชัน' })
     ).toBeVisible();
     await expect(
       hostPage.getByRole('switch', { name: 'Actor Blackout Mask' })
-    ).toHaveCount(0);
+    ).toBeVisible();
 
     await voterPage.close();
     await hostPage.close();

@@ -305,13 +305,14 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
     expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
     expect(blackoutMock.createSegmenter).not.toHaveBeenCalled();
 
-    // Open Projector Calibration drawer via keyboard 'H'
+    // Open Station Settings drawer via keyboard 'H'
     await user.keyboard('h');
     const drawer = screen.getByRole('dialog', {
-      name: /Projector Calibration/i,
+      name: /ตั้งค่าสเตชัน/i,
     });
     expect(drawer).toBeInTheDocument();
-    assertDomHasNoEmojis(container, 'VoiceStation Projector Calibration drawer');
+    expect(screen.getByRole('slider', { name: /ความไวไมค์/i })).toBeInTheDocument();
+    assertDomHasNoEmojis(container, 'VoiceStation Station Settings drawer');
 
     // Toggle optional Camera Actor Blackout Mask ON inside projectorCalibrationExtras
     const cameraBlackoutSwitch = screen.getByRole('switch', {
