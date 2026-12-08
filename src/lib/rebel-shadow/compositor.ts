@@ -79,6 +79,8 @@ export interface RebelShadowCompositorRenderParams {
   transform: ShadowFrameTransform<DrawableCloseableBitmap>;
   calibration: ProjectorCalibration;
   mirrorVideo: boolean;
+  shadowScale?: number;
+  shadowOffsetX?: number;
 }
 
 export interface RebelShadowCompositorRenderResult {
@@ -569,15 +571,13 @@ export function createRebelShadowCompositor(
           case 'spotlight-halo': {
             const style = plan.silhouetteStyle;
             if (!style?.spotlightHaloEnabled) break;
-            const cx = Math.round(
-              drawRect.x + transform.shadowCentroidX * drawRect.width
-            );
-            const cy = Math.round(
-              drawRect.y + transform.shadowCentroidY * drawRect.height
-            );
+            const scale = plan.displayMode === 'projector' ? (params.shadowScale ?? 1) : 1;
+            const offset = plan.displayMode === 'projector' ? (params.shadowOffsetX ?? 0) : 0;
+            const cx = Math.round(drawRect.x + drawRect.width / 2 + (transform.shadowCentroidX - 0.5) * drawRect.width * scale + offset * drawRect.width);
+            const cy = Math.round(drawRect.y + drawRect.height / 2 + (transform.shadowCentroidY - 0.5) * drawRect.height * scale);
             const radius = Math.max(
               32,
-              Math.round(Math.max(drawRect.width, drawRect.height) * 0.42)
+              Math.round(Math.max(drawRect.width, drawRect.height) * 0.42 * scale)
             );
             const grad = targetCtx.createRadialGradient(
               cx,
@@ -610,12 +610,12 @@ export function createRebelShadowCompositor(
               plan.appearance === 'silhouette' && plan.silhouetteStyle
                 ? plan.silhouetteStyle.opacity
                 : plan.cutoutOpacity;
-            const dx = Math.round(
-              drawRect.x + transform.offsetXNormalized * drawRect.width
-            );
-            const dy = Math.round(
-              drawRect.y + transform.offsetYNormalized * drawRect.height
-            );
+            const size = plan.displayMode === 'projector' ? (params.shadowScale ?? 1) : 1;
+            const shadowWidth = drawRect.width * size;
+            const shadowHeight = drawRect.height * size;
+            const offset = plan.displayMode === 'projector' ? (params.shadowOffsetX ?? 0) : 0;
+            const dx = Math.round(drawRect.x + (drawRect.width - shadowWidth) / 2 + (transform.offsetXNormalized + offset) * drawRect.width);
+            const dy = Math.round(drawRect.y + (drawRect.height - shadowHeight) / 2 + transform.offsetYNormalized * drawRect.height);
 
             targetCtx.save();
             targetCtx.globalCompositeOperation = 'source-over';
@@ -624,15 +624,15 @@ export function createRebelShadowCompositor(
               Math.min(1, baseOpacity * transform.opacityMultiplier)
             );
             if (transform.flipHorizontal) {
-              targetCtx.translate(Math.round(dx * 2 + drawRect.width), 0);
+              targetCtx.translate(Math.round(dx * 2 + shadowWidth), 0);
               targetCtx.scale(-1, 1);
             }
             targetCtx.drawImage(
               shadowGraphic,
               dx,
               dy,
-              drawRect.width,
-              drawRect.height
+              shadowWidth,
+              shadowHeight
             );
             targetCtx.restore();
             break;

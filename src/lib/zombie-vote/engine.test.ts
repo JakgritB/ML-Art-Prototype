@@ -25,6 +25,23 @@ function advance(controller: ZombieVoteHostController, totalMs: number, stepMs =
 }
 
 describe('Zombie Vote Engine — Room Transport Seam', () => {
+  it('only damages zombies on a tracked hit and allows the survivor to lose', async () => {
+    const host = createZombieVoteHostController({ roomCode: 'TEST', transport: createInMemoryRoomTransport({ useBroadcastChannel: false }), timings: { act1WaveMs: 120000 } });
+    host.start();
+    expect(host.getState().zombies.some(z => z.x < 0.2)).toBe(true);
+    expect(host.getState().zombies.some(z => z.x > 0.8)).toBe(true);
+    const zombie = host.getState().zombies[0];
+    const before = zombie.hp;
+    host.updatePlayer({ x: 0.5, y: 0.5 });
+    advance(host, 1000);
+    expect(host.getState().zombies.find(z => z.id === zombie.id)?.hp).toBe(before);
+    host.hitZombie(zombie.id);
+    expect(host.getState().zombies.find(z => z.id === zombie.id)?.hp).toBeLessThan(before);
+    advance(host, 100000);
+    expect(host.getState().ending).toBe('overrun');
+    expect(host.getState().survivor.hp).toBe(0);
+    await host.destroy();
+  });
   it('progresses Act 1 Theater Hall into a 6s Decision Window 1, deduplicates votes per Voter, and branches to Rooftop', async () => {
     let nowMs = 1_000;
     const transport = createInMemoryRoomTransport({
@@ -233,31 +250,48 @@ describe('Zombie Vote Engine — Room Transport Seam', () => {
       const voter = transport.joinVoterRoom('END3', 'voter-finale');
       voter.announceJoin();
       host.start();
+      const fight = (duration: number) => {
+        for (let elapsed = 0; elapsed < duration; elapsed += 200) {
+          for (const zombie of host.getState().zombies) {
+            if (zombie.kind !== 'boss') for (let i = 0; i < 4; i++) host.hitZombie(zombie.id);
+          }
+          host.step(Math.min(200, duration - elapsed));
+        }
+      };
 
       // Act 1 -> Decision 1
       nowMs += DEFAULT_TIMINGS.act1WaveMs;
-      advance(host, DEFAULT_TIMINGS.act1WaveMs);
+      fight(DEFAULT_TIMINGS.act1WaveMs);
       voter.castVote(host.getSnapshot().activeWindow!.windowId, params.act1);
       nowMs += DEFAULT_TIMINGS.decisionWindowMs;
       advance(host, DEFAULT_TIMINGS.decisionWindowMs);
 
       // Act 2 -> Decision 2
       nowMs += DEFAULT_TIMINGS.act2WaveMs;
-      advance(host, DEFAULT_TIMINGS.act2WaveMs);
+      fight(DEFAULT_TIMINGS.act2WaveMs);
       voter.castVote(host.getSnapshot().activeWindow!.windowId, params.act2);
       nowMs += DEFAULT_TIMINGS.decisionWindowMs;
       advance(host, DEFAULT_TIMINGS.decisionWindowMs);
 
       // Act 2 Action -> Act 3 Boss
       nowMs += DEFAULT_TIMINGS.act2ActionMs;
-      advance(host, DEFAULT_TIMINGS.act2ActionMs);
+      if (params.act2 === 'swarm') advance(host, DEFAULT_TIMINGS.act2ActionMs);
+      else fight(DEFAULT_TIMINGS.act2ActionMs);
 
       const bossPhaseState = host.getState();
       const bossSnapshot = host.getSnapshot();
 
       // Act 3 Boss -> Decision 3
       nowMs += DEFAULT_TIMINGS.act3BossMs;
-      advance(host, DEFAULT_TIMINGS.act3BossMs);
+      if (params.act2 === 'swarm') advance(host, DEFAULT_TIMINGS.act3BossMs);
+      else fight(DEFAULT_TIMINGS.act3BossMs);
+
+      if (host.getState().phase === 'ending') {
+        const finalState = host.getState();
+        await voter.disconnect();
+        await host.destroy();
+        return { bossPhaseState, bossSnapshot, finalState };
+      }
 
       const win3 = host.getSnapshot().activeWindow!;
       expect(host.getState().phase).toBe('decision-3');
@@ -320,10 +354,16 @@ describe('Zombie Vote Engine — Room Transport Seam', () => {
     voter1.announceJoin();
     voter2.announceJoin();
     host.start();
+    const advanceSafely = (duration: number) => {
+      for (let elapsed = 0; elapsed < duration; elapsed += 200) {
+        for (const zombie of host.getState().zombies) for (let i = 0; i < 10; i++) host.hitZombie(zombie.id);
+        host.step(Math.min(200, duration - elapsed));
+      }
+    };
 
     // Window 1: 1-to-1 tie -> deterministic tie-auto resolution
     nowMs += DEFAULT_TIMINGS.act1WaveMs;
-    advance(host, DEFAULT_TIMINGS.act1WaveMs);
+    advanceSafely(DEFAULT_TIMINGS.act1WaveMs);
     const w1Id = host.getSnapshot().activeWindow!.windowId;
     voter1.castVote(w1Id, 'rooftop');
     voter2.castVote(w1Id, 'underground');
@@ -341,7 +381,7 @@ describe('Zombie Vote Engine — Room Transport Seam', () => {
 
     // Window 2: zero votes -> deterministic zero-vote-auto resolution (never stalls)
     nowMs += DEFAULT_TIMINGS.act2WaveMs;
-    advance(host, DEFAULT_TIMINGS.act2WaveMs);
+    advanceSafely(DEFAULT_TIMINGS.act2WaveMs);
     expect(host.getState().phase).toBe('decision-2');
 
     // Late joiner arrives mid-Decision Window 2 and receives active window immediately
@@ -368,8 +408,7 @@ describe('Zombie Vote Engine — Room Transport Seam', () => {
 
     // Advance straight through Act 2 action + Act 3 boss + zero-vote Decision 3 -> reaches ending cleanly
     nowMs += DEFAULT_TIMINGS.act2ActionMs + DEFAULT_TIMINGS.act3BossMs + DEFAULT_TIMINGS.decisionWindowMs;
-    advance(
-      host,
+    advanceSafely(
       DEFAULT_TIMINGS.act2ActionMs + DEFAULT_TIMINGS.act3BossMs + DEFAULT_TIMINGS.decisionWindowMs
     );
     expect(host.getState().phase).toBe('ending');
@@ -434,6 +473,52 @@ describe('Zombie Vote Engine — Room Transport Seam', () => {
       rooftop: 0,
       underground: 1,
     });
+
+    await voter.disconnect();
+    await host.destroy();
+  });
+
+  it('treats swarm sabotage as lethal at low HP (never heals) and only triggers overrun when HP reaches zero', async () => {
+    let nowMs = 30_000;
+    const transport = createInMemoryRoomTransport({
+      useBroadcastChannel: false,
+      now: () => nowMs,
+    });
+    const host = createZombieVoteHostController({
+      roomCode: 'HP01',
+      transport,
+      now: () => nowMs,
+    });
+    const voter = transport.joinVoterRoom('HP01', 'v-low');
+    voter.announceJoin();
+    host.start();
+
+    // Let zombies chip HP down without fighting until survivor HP is low (< 18) before Decision 2
+    nowMs += DEFAULT_TIMINGS.act1WaveMs;
+    advance(host, DEFAULT_TIMINGS.act1WaveMs);
+    voter.castVote(host.getSnapshot().activeWindow!.windowId, 'rooftop');
+    nowMs += DEFAULT_TIMINGS.decisionWindowMs;
+    advance(host, DEFAULT_TIMINGS.decisionWindowMs);
+
+    // Wait through Act 2 until either HP hits 0 or Decision 2 opens with low HP
+    nowMs += DEFAULT_TIMINGS.act2WaveMs;
+    advance(host, DEFAULT_TIMINGS.act2WaveMs);
+    if (host.getState().phase === 'decision-2') {
+      const hpBeforeSwarm = host.getState().survivor.hp;
+      voter.castVote(host.getSnapshot().activeWindow!.windowId, 'swarm');
+      nowMs += DEFAULT_TIMINGS.decisionWindowMs;
+      advance(host, DEFAULT_TIMINGS.decisionWindowMs);
+      expect(host.getState().survivor.hp).toBeLessThanOrEqual(hpBeforeSwarm);
+      if (hpBeforeSwarm <= 18) {
+        expect(host.getState().survivor.hp).toBe(0);
+        expect(host.getState().phase).toBe('ending');
+        expect(host.getState().ending).toBe('overrun');
+      }
+    } else {
+      expect(host.getState().phase).toBe('ending');
+      expect(host.getState().ending).toBe('overrun');
+      expect(host.getState().survivor.hp).toBe(0);
+    }
 
     await voter.disconnect();
     await host.destroy();

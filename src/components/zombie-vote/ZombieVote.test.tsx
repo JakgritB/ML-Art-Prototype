@@ -7,7 +7,31 @@ import { createInMemoryRoomTransport } from '@/lib/zombie-vote/room-transport';
 import { VoterScreen } from './VoterScreen';
 import { ZombieVoteHost } from './ZombieVoteHost';
 
+const cameraToggle = vi.hoisted(() => vi.fn(async () => ({})));
+const cameraStop = vi.hoisted(() => vi.fn());
+const poseClose = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/vision/camera', () => ({
+  createCameraController: () => ({
+    open: async () => ({}),
+    switchFacingMode: async () => ({}),
+    toggleFacingMode: cameraToggle,
+    stop: cameraStop,
+    getFacingMode: () => 'user',
+    getStream: () => null,
+  }),
+}));
+vi.mock('@/lib/vision/mediapipe', () => ({
+  createPoseLandmarker: async (opts?: { session?: { registerCloseable: (c: { close: () => void }) => void } }) => {
+    opts?.session?.registerCloseable({ close: poseClose });
+    return { task: { detectForVideo: () => ({ landmarks: [] }) }, close: poseClose };
+  },
+  createMonotonicTimestamp: () => (time: number) => time,
+}));
+
 beforeEach(() => {
+  cameraToggle.mockClear();
+  cameraStop.mockClear();
+  poseClose.mockClear();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
@@ -85,6 +109,8 @@ describe('Zombie Vote UI — App Shell & Room Transport Seams', () => {
       await waitFor(() => {
         expect(shell).toHaveAttribute('data-lifecycle-phase', 'active');
       });
+      await user.click(screen.getByRole('button', { name: 'สลับกล้อง' }));
+      expect(cameraToggle).toHaveBeenCalled();
 
       // Persistent QR card links to /vote/Z7KQ and renders generated QR image
       const qrCard = screen.getByTestId('room-qr-card');
@@ -117,9 +143,11 @@ describe('Zombie Vote UI — App Shell & Room Transport Seams', () => {
       ).not.toBeInTheDocument();
       assertDomHasNoEmojis(container, 'ZombieVoteHost projector');
 
-      // Unmount triggers strict teardown including AudioContext.close()
+      // Unmount triggers strict teardown including AudioContext.close(), camera.stop(), and PoseLandmarker.close()
       unmount();
       expect(audioClose).toHaveBeenCalledTimes(1);
+      expect(cameraStop).toHaveBeenCalled();
+      expect(poseClose).toHaveBeenCalled();
       expect(coordinator.getActiveStationId()).toBeNull();
     } finally {
       Object.defineProperty(window, 'AudioContext', {

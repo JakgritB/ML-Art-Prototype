@@ -484,7 +484,7 @@ describe('SuperpowerStation (Station 2) — App Shell & Lifecycle Seam', () => {
     videoEl.play = vi.fn().mockResolvedValue(undefined);
 
     // 1. Start Station via 1-tap เปิดกล้อง
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
 
     await waitFor(() => {
       expect(
@@ -571,13 +571,13 @@ describe('SuperpowerStation (Station 2) — App Shell & Lifecycle Seam', () => {
     const shell = container.querySelector('[data-station-shell="superpower"]')!;
     expect(shell).toHaveAttribute('data-display-mode', 'projector');
     expect(shell).toHaveStyle({ backgroundColor: '#000000' });
-    // Camera flip & bottom gesture bar are hidden in Projector Mode
+    // Controls remain visible until the idle timeout.
     expect(
       screen.queryByRole('button', { name: /สลับกล้อง/i })
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('list', { name: /ตัวบอกท่าทางพลังพิเศษ/i })
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
 
     // Wait for lazy ImageSegmenter initialization (GPU -> CPU fallback)
     await waitFor(() => {

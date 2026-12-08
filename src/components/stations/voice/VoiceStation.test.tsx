@@ -244,12 +244,14 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
     assertDomHasNoEmojis(container, 'VoiceStation idle');
 
     // 1-tap เปิดไมค์ starts microphone capture
-    await user.click(screen.getByRole('button', { name: 'เปิดไมค์' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
 
     await waitFor(() => {
       expect(audioMock.openAudioCapture).toHaveBeenCalledTimes(1);
     });
-    expect(blackoutMock.cameraOpen).not.toHaveBeenCalled();
+    expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('user');
+    await user.click(screen.getByRole('button', { name: 'สลับกล้อง' }));
+    await waitFor(() => expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment'));
 
     // Floating bottom bar exposes 1-tap SVG Calibrate button and live micro-indicator
     const calibrateButton = await screen.findByRole('button', {
@@ -287,7 +289,7 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดไมค์' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       expect(audioMock.openAudioCapture).toHaveBeenCalledTimes(1);
     });
@@ -299,8 +301,8 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
     expect(shellRoot).toHaveStyle({ backgroundColor: '#000000' });
     expect(
       screen.queryByTestId('voice-level-indicator')
-    ).not.toBeInTheDocument();
-    expect(blackoutMock.cameraOpen).not.toHaveBeenCalled();
+    ).toBeInTheDocument();
+    expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
     expect(blackoutMock.createSegmenter).not.toHaveBeenCalled();
 
     // Open Projector Calibration drawer via keyboard 'H'
@@ -319,30 +321,30 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
 
     await user.click(cameraBlackoutSwitch);
     await waitFor(() => {
-      expect(blackoutMock.cameraOpen).toHaveBeenCalledTimes(1);
+      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
       expect(blackoutMock.createSegmenter).toHaveBeenCalledTimes(1);
     });
     expect(cameraBlackoutSwitch).toHaveAttribute('aria-checked', 'true');
 
-    // Toggle OFF immediately stops camera tracks and closes ImageSegmenter while keeping mic active
+    // Toggle OFF immediately closes ImageSegmenter while keeping the live camera & mic active
     await user.click(cameraBlackoutSwitch);
     await waitFor(() => {
-      expect(blackoutMock.cameraTrackStop).toHaveBeenCalledTimes(1);
+      expect(blackoutMock.cameraTrackStop).not.toHaveBeenCalled();
       expect(blackoutMock.segmenterClose).toHaveBeenCalledTimes(1);
       expect(blackoutMock.pipelineDispose).toHaveBeenCalledTimes(1);
     });
     expect(audioMock.micTrackStop).not.toHaveBeenCalled();
 
-    // Toggle ON again, then switch back to iPad Mode -> must immediately stop camera + close segmenter
+    // Toggle ON again, then switch back to Camera Mode -> closes segmenter while preview camera continues
     await user.click(cameraBlackoutSwitch);
     await waitFor(() => {
-      expect(blackoutMock.cameraOpen).toHaveBeenCalledTimes(2);
+      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
       expect(blackoutMock.createSegmenter).toHaveBeenCalledTimes(2);
     });
 
-    await user.click(screen.getByRole('button', { name: /iPad Mode/i }));
+    await user.click((await import('@testing-library/react')).within(drawer).getByRole('button', { name: /Camera Mode/i }));
     await waitFor(() => {
-      expect(blackoutMock.cameraTrackStop).toHaveBeenCalledTimes(2);
+      expect(blackoutMock.cameraTrackStop).not.toHaveBeenCalled();
       expect(blackoutMock.segmenterClose).toHaveBeenCalledTimes(2);
     });
 
@@ -355,12 +357,12 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
       })
     );
     await waitFor(() => {
-      expect(blackoutMock.cameraOpen).toHaveBeenCalledTimes(3);
+      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
       expect(blackoutMock.createSegmenter).toHaveBeenCalledTimes(3);
     });
 
     unmount();
-    expect(blackoutMock.cameraTrackStop).toHaveBeenCalledTimes(3);
+    expect(blackoutMock.cameraTrackStop).toHaveBeenCalledTimes(1);
     expect(blackoutMock.segmenterClose).toHaveBeenCalledTimes(3);
     expect(audioMock.micTrackStop).toHaveBeenCalledTimes(1);
     expect(audioMock.audioCtxClose).toHaveBeenCalledTimes(1);
@@ -402,27 +404,13 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดไมค์' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       expect(audioMock.openAudioCapture).toHaveBeenCalledTimes(1);
     });
 
-    await user.click(screen.getByRole('button', { name: /Projector Mode/i }));
-    await user.keyboard('h');
-
-    const cameraBlackoutSwitch = screen.getByRole('switch', {
-      name: /กล้องคลุมตัวนักแสดง|Camera Actor Blackout/i,
-    });
-    await user.click(cameraBlackoutSwitch);
-
-    await waitFor(() => {
-      expect(cameraBlackoutSwitch).toHaveAttribute('aria-checked', 'false');
-    });
-    expect(
-      screen.getByText(/เปิดกล้องไม่ได้/)
-    ).toBeInTheDocument();
-    // Microphone must stay alive even though optional camera failed
-    expect(audioMock.micTrackStop).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(audioMock.micTrackStop).toHaveBeenCalled();
     expect(blackoutMock.createSegmenter).not.toHaveBeenCalled();
     assertDomHasNoEmojis(container, 'VoiceStation camera blackout fallback');
   });

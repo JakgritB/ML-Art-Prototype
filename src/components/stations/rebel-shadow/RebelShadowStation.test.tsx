@@ -152,7 +152,7 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
 
     // Must not auto-request camera before explicit 1-tap gesture
     expect(media.getUserMedia).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'เปิดกล้อง' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'เริ่มเล่น' })).toBeInTheDocument();
 
     // Shadow Appearance toggles: Silhouette (เงาดำ) & Live Cutout (ก็อปตัวจริง)
     const silhouetteBtn = screen.getByRole('button', { name: /เงาดำ/ });
@@ -245,7 +245,7 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
       );
 
       // Start Station via explicit 1-tap button
-      await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+      await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
 
       await waitFor(() => {
         const shell = container.querySelector(
@@ -344,7 +344,7 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
       expect(shellRoot).toHaveStyle({ backgroundColor: '#000000' });
       expect(
         screen.queryByRole('group', { name: /Shadow Appearance/i })
-      ).not.toBeInTheDocument();
+      ).toBeInTheDocument();
 
       await user.keyboard('h');
       expect(
@@ -386,7 +386,7 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       expect(vision.createImageSegmenter).toHaveBeenCalledTimes(1);
     });
@@ -410,5 +410,34 @@ describe('RebelShadowStation — App Shell & Lifecycle Seam', () => {
     await waitFor(() => {
       expect(vision.createImageSegmenter).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('defaults Rebel Shadow large and centered in Projector Mode with adjustable scale and horizontal offset sliders', async () => {
+    const user = userEvent.setup();
+    const coordinator = new StationCoordinator();
+    const media = createFakeMediaSetup();
+    const vision = createFakeVisionSetup();
+
+    render(
+      <RebelShadowStation
+        coordinator={coordinator}
+        mediaDevices={{ getUserMedia: media.getUserMedia }}
+        isSecureContext={true}
+        visionBackend={vision.backend}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /Projector Mode/i }));
+    await user.keyboard('h');
+
+    const scaleSlider = screen.getByRole('slider', { name: /ขนาดเงา/i });
+    const offsetSlider = screen.getByRole('slider', { name: /ตำแหน่งเงา/i });
+    expect(Number((scaleSlider as HTMLInputElement).value)).toBeGreaterThan(1);
+    expect(offsetSlider).toHaveValue('0');
+
+    fireEvent.change(scaleSlider, { target: { value: '1.6' } });
+    fireEvent.change(offsetSlider, { target: { value: '0.2' } });
+    expect(scaleSlider).toHaveValue('1.6');
+    expect(offsetSlider).toHaveValue('0.2');
   });
 });

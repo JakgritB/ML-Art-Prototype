@@ -12,7 +12,6 @@ import type {
   ProjectorCalibration,
 } from '@/lib/display-mode/display-mode';
 import {
-  AVATAR_DEFAULT_SCALE,
   AVATAR_DEFAULT_X_OFFSET,
   AVATAR_SCALE_MAX,
   AVATAR_SCALE_MIN,
@@ -27,6 +26,8 @@ import {
   type AvatarSkeletonFrame,
   type AvatarStyleId,
 } from '@/lib/avatar/pose-retargeting';
+
+const AVATAR_PROJECTOR_DEFAULT_SCALE = 1.4;
 import { createAvatarPuppetRenderer } from '@/lib/avatar/puppet-renderer';
 import type {
   StationCoordinator,
@@ -273,8 +274,8 @@ function AvatarStageRuntime({
           session: activeSession,
         });
       })
-      .catch(() => {
-        // Ignore AbortError on teardown or transient segmenter init error without interrupting Avatar pose tracking
+      .catch((error) => {
+        if (!cancelled && !activeSession.signal.aborted) activeSession.reportError(error);
       });
 
     return () => {
@@ -294,23 +295,16 @@ function AvatarStageRuntime({
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <canvas
-        ref={canvasRef}
-        data-testid="avatar-stage-canvas"
-        className="block h-full w-full"
-      />
-
-      {/* Stable single <video> mount so switching iPad Mode <-> Projector Mode never interrupts camera stream */}
       <div
         data-testid={showPip ? 'avatar-pip-preview' : 'avatar-video-hidden'}
         aria-hidden={!showPip}
         className={
           showPip
-            ? 'pointer-events-none fixed right-3 bottom-20 z-10 overflow-hidden rounded-2xl border border-white/15 bg-black/75 shadow-2xl backdrop-blur-md sm:right-4 sm:bottom-5'
+            ? 'pointer-events-none absolute inset-0 overflow-hidden bg-black'
             : 'pointer-events-none fixed top-0 -left-[9999px] h-px w-px overflow-hidden opacity-0'
         }
       >
-        <div className={showPip ? 'relative aspect-[4/3] w-36 sm:w-44' : 'h-px w-px'}>
+        <div className={showPip ? 'relative h-full w-full' : 'h-px w-px'}>
           <video
             ref={videoRef}
             autoPlay
@@ -318,19 +312,9 @@ function AvatarStageRuntime({
             muted
             className={`h-full w-full object-cover ${pipMirrored ? '-scale-x-100' : ''}`}
           />
-          {showPip && (
-            <div className="absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-zinc-200 backdrop-blur-sm">
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  trackingDetected ? 'bg-emerald-400' : 'bg-zinc-500'
-                }`}
-              />
-              <span>{trackingDetected ? 'Live' : 'Pose'}</span>
-            </div>
-          )}
         </div>
       </div>
+      <canvas ref={canvasRef} data-testid="avatar-stage-canvas" className="absolute inset-0 block h-full w-full" />
     </div>
   );
 }
@@ -355,7 +339,7 @@ export function AvatarStation({
     AVATAR_DEFAULT_X_OFFSET
   );
   const [projectorScale, setProjectorScale] = useState<number>(
-    AVATAR_DEFAULT_SCALE
+    AVATAR_PROJECTOR_DEFAULT_SCALE
   );
   const [trackingDetected, setTrackingDetected] = useState(false);
 
@@ -574,17 +558,22 @@ export function AvatarStation({
                       scale: activeScale,
                     });
 
-              puppetRenderer.render(ctx, skeletonToDraw, {
+              const requiresBlackout = shouldApplyActorBlackoutMask(displayMode, calibration);
+              if (requiresBlackout && !blackoutActive) {
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+              } else puppetRenderer.render(ctx, skeletonToDraw, {
                 style: activeStyle,
                 displayMode,
                 canvasWidth: canvas.width,
                 canvasHeight: canvas.height,
                 stageRect,
                 timeSec: nowMs / 1000,
+                transparentBackground: displayMode === 'ipad',
               });
 
               if (blackoutActive && video && blackoutPipelineRef.current) {
-                blackoutPipelineRef.current.processVideoFrame(
+                const mask = blackoutPipelineRef.current.processVideoFrame(
                   ctx,
                   video,
                   nextBlackoutTs(nowMs),
@@ -596,6 +585,10 @@ export function AvatarStation({
                     drawRect: stageRect,
                   }
                 );
+                if (!mask.applied) {
+                  ctx.fillStyle = '#000000';
+                  ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
               }
             }
           }
@@ -677,7 +670,7 @@ export function AvatarStation({
               type="button"
               onClick={() => {
                 setProjectorXOffset(AVATAR_DEFAULT_X_OFFSET);
-                setProjectorScale(AVATAR_DEFAULT_SCALE);
+                setProjectorScale(AVATAR_PROJECTOR_DEFAULT_SCALE);
               }}
               className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:bg-white/12 hover:text-white"
             >

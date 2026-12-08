@@ -163,6 +163,8 @@ export interface ZombieVoteHostController {
   getSnapshot(): RoomStateSnapshot;
   start(): void;
   step(deltaMs: number): void;
+  updatePlayer(position: {x: number; y: number}): void;
+  hitZombie(id: number): void;
   simulateVote(choiceId: ChoiceId): boolean;
   replay(): void;
   subscribe(listener: () => void): Unsubscribe;
@@ -173,7 +175,7 @@ export interface ZombieVoteHostController {
 const SURVIVOR_MAX_HP = 100;
 const SURVIVOR_X = 0.22;
 const SURVIVOR_Y = 0.68;
-const OVERRUN_HP_THRESHOLD = 30;
+const FLARE_CRITICAL_HP_THRESHOLD = 30;
 
 interface ActiveWindowInternal {
   readonly windowId: string;
@@ -266,7 +268,7 @@ export function createZombieVoteHostController(
   function spawnZombie(kind: ZombieKind, indexHint: number, startX?: number): ZombieEntity {
     const id = nextZombieId++;
     const laneOffset = ((indexHint * 37) % 100) / 100;
-    const y = 0.56 + laneOffset * 0.24;
+    const y = 0.12 + laneOffset * 0.76;
     const baseSpeed =
       kind === 'leaper'
         ? 0.145
@@ -287,7 +289,7 @@ export function createZombieVoteHostController(
     return {
       id,
       kind,
-      x: startX ?? (kind === 'boss' ? 0.9 : 0.84 + (indexHint % 4) * 0.05),
+      x: startX ?? (kind === 'boss' ? 0.9 : indexHint % 2 === 0 ? 0.04 : 0.96),
       y: kind === 'boss' ? 0.65 : y,
       speed: baseSpeed,
       hp: maxHp,
@@ -304,7 +306,7 @@ export function createZombieVoteHostController(
     for (let i = 0; i < count; i += 1) {
       const startX =
         startXBase !== undefined ? startXBase + (i % 4) * 0.06 : undefined;
-      zombies.push(spawnZombie(kind, i + zombies.length, startX));
+      zombies.push(spawnZombie(kind, zombies.length, startX));
     }
   }
 
@@ -478,32 +480,6 @@ export function createZombieVoteHostController(
     effects.shieldPulseMs = Math.max(0, effects.shieldPulseMs - dtMs);
     effects.swarmAlertMs = Math.max(0, effects.swarmAlertMs - dtMs);
 
-    // Survivor auto-defense pulse against nearest live zombie
-    const liveZombies = zombies.filter((z) => z.dyingMs === 0);
-    if (
-      liveZombies.length > 0 &&
-      survivor.fireCooldownMs <= 0 &&
-      phase !== 'ending' &&
-      !isDecisionSlowMo
-    ) {
-      let nearest = liveZombies[0];
-      for (const z of liveZombies) {
-        if (z.x < nearest.x) nearest = z;
-      }
-      survivor.targetX = nearest.x;
-      survivor.targetY = nearest.y;
-      survivor.muzzleFlashMs = 110;
-      survivor.fireCooldownMs = 820;
-      nearest.hp -= nearest.kind === 'boss' ? 12 : 16;
-      nearest.hitFlashMs = 140;
-      if (nearest.hp <= 0) {
-        nearest.hp = 0;
-        nearest.dyingMs = 420;
-      }
-    }
-
-    const hpFloor = phase === 'ending' ? 0 : 12;
-
     for (const z of zombies) {
       z.hitFlashMs = Math.max(0, z.hitFlashMs - dtMs);
       if (z.dyingMs > 0) {
@@ -511,9 +487,13 @@ export function createZombieVoteHostController(
         continue;
       }
       z.attackCooldownMs = Math.max(0, z.attackCooldownMs - dtMs * motionScale);
-      const stopDistance = survivor.x + 0.08 + z.radius;
-      if (z.x > stopDistance) {
-        z.x = Math.max(stopDistance, z.x - z.speed * dtSec * motionScale);
+      const dx = survivor.x - z.x, dy = survivor.y - z.y;
+      const distance = Math.hypot(dx, dy);
+      const stopDistance = 0.08 + z.radius;
+      if (distance > stopDistance) {
+        const movement = Math.min(distance - stopDistance, z.speed * dtSec * motionScale);
+        z.x += dx / distance * movement;
+        z.y += dy / distance * movement;
       } else if (
         z.attackCooldownMs <= 0 &&
         phase !== 'ending' &&
@@ -529,7 +509,7 @@ export function createZombieVoteHostController(
               : z.kind === 'crawler'
                 ? 5
                 : 4;
-          survivor.hp = Math.max(hpFloor, survivor.hp - dmg);
+          survivor.hp = Math.max(0, survivor.hp - dmg);
           survivor.invulnMs = isSwarm ? 650 : 1_550;
           survivor.hitFlashMs = 220;
           effects.screenShake = Math.min(1, effects.screenShake + 0.35);
@@ -602,7 +582,10 @@ export function createZombieVoteHostController(
       // Push nearby zombies back with shield shockwave
       for (const z of zombies) {
         if (z.dyingMs === 0) {
-          z.x = Math.min(0.92, z.x + 0.24);
+          const dx = z.x - survivor.x, dy = z.y - survivor.y;
+          const distance = Math.hypot(dx, dy) || 1;
+          z.x = Math.max(0, Math.min(1, z.x + dx / distance * 0.24));
+          z.y = Math.max(0, Math.min(1, z.y + dy / distance * 0.24));
         }
       }
       effects.bannerTextTh = 'โล่พลังงานฟื้นเลือด';
@@ -615,12 +598,16 @@ export function createZombieVoteHostController(
       effects.screenShake = 0.9;
       const surgeKind: ZombieKind = route === 'rooftop' ? 'leaper' : 'crawler';
       seedWave(surgeKind, 6, 0.44);
-      survivor.hp = Math.max(12, survivor.hp - 18);
+      survivor.hp = Math.max(0, survivor.hp - 18);
       survivor.hitFlashMs = 350;
       effects.bannerTextTh = 'สัญญาณเตือน · ฝูงซอมบี้บุกหนัก';
       effects.bannerTone = 'sabotage';
       effects.bannerMs = 2_600;
       emitEvent('swarm');
+      if (survivor.hp <= 0) {
+        enterEnding('breach');
+        return;
+      }
     }
 
     channel.publishState(buildSnapshot(), { immediate: true });
@@ -648,11 +635,15 @@ export function createZombieVoteHostController(
 
   function enterEnding(choice: Act3ChoiceId): void {
     act3Choice = choice;
+    activeWindow = null;
     phase = 'ending';
     phaseElapsedMs = 0;
     effects.endingProgress = 0;
 
-    if (survivor.hp <= OVERRUN_HP_THRESHOLD) {
+    if (
+      survivor.hp <= 0 ||
+      (choice === 'flare' && survivor.hp <= FLARE_CRITICAL_HP_THRESHOLD)
+    ) {
       ending = 'overrun';
       survivor.hp = 0;
       effects.screenShake = 1;
@@ -717,6 +708,7 @@ export function createZombieVoteHostController(
       phaseElapsedMs += dtMs;
 
       stepEntities(dtSec, dtMs);
+      if (survivor.hp <= 0 && phase !== 'ending') enterEnding('breach');
 
       if (phase === 'act-1-wave') {
         spawnTimerMs += dtMs;
@@ -835,6 +827,23 @@ export function createZombieVoteHostController(
         }
       }
 
+      notify();
+    },
+
+    updatePlayer(position) {
+      if (Number.isFinite(position.x) && Number.isFinite(position.y)) {
+        survivor.x = Math.max(0, Math.min(1, position.x));
+        survivor.y = Math.max(0, Math.min(1, position.y));
+      }
+    },
+
+    hitZombie(id) {
+      if (phase === 'ready' || phase === 'ending') return;
+      const zombie = zombies.find(z => z.id === id && z.dyingMs === 0);
+      if (!zombie) return;
+      zombie.hp = Math.max(0, zombie.hp - (zombie.kind === 'boss' ? 28 : 32));
+      zombie.hitFlashMs = 140;
+      if (zombie.hp === 0) zombie.dyingMs = 420;
       notify();
     },
 

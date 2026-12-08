@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { assertDomHasNoEmojis } from '@/lib/emoji';
@@ -22,6 +22,24 @@ vi.mock('next/link', () => ({
 }));
 
 describe('StationShell — App Shell & Lifecycle Seam', () => {
+  it('hides controls after five seconds and reveals them when the stage is touched', async () => {
+    const { container } = render(<StationShell station={getStationById('superpower')} onStart={() => {}}><div data-testid="touch-stage" /></StationShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
+    await waitFor(() => expect(container.querySelector('[data-station-shell]')).toHaveAttribute('data-lifecycle-phase', 'active'));
+    vi.useFakeTimers();
+    fireEvent.pointerDown(screen.getByTestId('touch-stage'));
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.queryByRole('link', { name: 'กลับหน้าหลัก' })).not.toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByTestId('touch-stage'));
+    expect(screen.getByRole('link', { name: 'กลับหน้าหลัก' })).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Projector Mode' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projector Mode' }));
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.queryByRole('link', { name: 'กลับหน้าหลัก' })).not.toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByTestId('touch-stage'));
+    expect(screen.getByRole('link', { name: 'กลับหน้าหลัก' })).toBeInTheDocument();
+    vi.useRealTimers();
+  });
   it('starts only on 1-tap user gesture and tears down all registered resources on unmount', async () => {
     const user = userEvent.setup();
     const coordinator = new StationCoordinator();
@@ -53,7 +71,7 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
       '/'
     );
 
-    const startButton = screen.getByRole('button', { name: 'เปิดกล้อง' });
+    const startButton = screen.getByRole('button', { name: 'เริ่มเล่น' });
     await user.click(startButton);
 
     await waitFor(() => {
@@ -94,7 +112,7 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
       </StationShell>
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดไมค์' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('stage-phase')).toHaveTextContent('error');
@@ -151,10 +169,10 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
 
     expect(shellRoot).toHaveAttribute('data-display-mode', 'projector');
     expect(shellRoot).toHaveStyle({ backgroundColor: '#000000' });
-    // Main top bar is automatically hidden in Projector Mode
+    // Controls remain available until the idle timeout.
     expect(
       screen.queryByRole('button', { name: /Projector Mode/i })
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
     expect(screen.getByTestId('stage-state')).toHaveTextContent(
       'projector|mask:true|pad:12|mirror:false'
     );
@@ -211,7 +229,7 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
     ).toBeInTheDocument();
 
     // Switch back to iPad Mode from calibration drawer
-    await user.click(screen.getByRole('button', { name: /iPad Mode/i }));
+    await user.click(within(screen.getByRole('dialog', { name: /Projector Calibration/i })).getByRole('button', { name: /Camera Mode/i }));
     expect(shellRoot).toHaveAttribute('data-display-mode', 'ipad');
     expect(screen.getByTestId('stage-state')).toHaveTextContent(
       'ipad|mask:false|pad:28|mirror:true'
@@ -244,7 +262,7 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
       </StationShell>
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       expect(screen.getByTestId('stage-phase')).toHaveTextContent('active');
     });
@@ -325,5 +343,57 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
     expect(
       screen.queryByRole('dialog', { name: /ข้อมูลสเตชัน/i })
     ).not.toBeInTheDocument();
+  });
+
+  it('keeps info drawer, Projector Calibration panel, and error overlay visible past 5s and keeps (i) clickable in Projector Mode', async () => {
+    vi.useFakeTimers();
+    try {
+      const coordinator = new StationCoordinator();
+      const station = getStationById('superpower');
+      render(
+        <StationShell station={station} coordinator={coordinator}>
+          <div />
+        </StationShell>
+      );
+
+      // Start station into active phase
+      fireEvent.click(screen.getByRole('button', { name: station.startActionLabel }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      // Open (i) info drawer -> must NOT auto-hide after 5s
+      fireEvent.click(screen.getByRole('button', { name: /ข้อมูลสเตชัน/i }));
+      expect(screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(6_000);
+      });
+      expect(screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i })).toBeInTheDocument();
+
+      // Close (i), switch to Projector Mode, confirm (i) is still directly clickable (not blocked by corner hotspot)
+      fireEvent.click(screen.getByRole('button', { name: /ปิดข้อมูลสเตชัน/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Projector Mode/i }));
+      fireEvent.click(screen.getByRole('button', { name: /ข้อมูลสเตชัน/i }));
+      expect(screen.getByRole('dialog', { name: /ข้อมูลสเตชัน/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /ปิดข้อมูลสเตชัน/i }));
+
+      // Open Projector Calibration -> must NOT auto-hide after 5s
+      fireEvent.click(screen.getByRole('button', { name: /เปิดแผงปรับเทียบโปรเจกเตอร์/i }));
+      expect(screen.getByRole('dialog', { name: /Projector Calibration/i })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(6_000);
+      });
+      expect(screen.getByRole('dialog', { name: /Projector Calibration/i })).toBeInTheDocument();
+
+      // Close calibration -> controls auto-hide after 5s and corner hotspot appears
+      fireEvent.click(screen.getByRole('button', { name: /ปิดแผงปรับเทียบโปรเจกเตอร์/i }));
+      act(() => {
+        vi.advanceTimersByTime(5_100);
+      });
+      expect(screen.queryByRole('button', { name: /ข้อมูลสเตชัน/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /เปิดแผงปรับเทียบโปรเจกเตอร์/i })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

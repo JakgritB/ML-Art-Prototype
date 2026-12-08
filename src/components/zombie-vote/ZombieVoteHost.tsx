@@ -6,6 +6,7 @@ import {
   Radio,
   RotateCcw,
   Shield,
+  SwitchCamera,
   Users,
   Volume2,
   VolumeX,
@@ -43,6 +44,10 @@ import {
 import { createHostSfxEngine, type HostSfxEngine } from '@/lib/zombie-vote/sfx';
 import { ensureSupabaseRoomTransportRegistered } from '@/lib/zombie-vote/supabase-transport';
 import type { ChoiceId } from '@/lib/zombie-vote/types';
+import { createCameraController, type CameraController } from '@/lib/vision/camera';
+import { createPoseLandmarker, createMonotonicTimestamp } from '@/lib/vision/mediapipe';
+import { createMotionCombat } from '@/lib/zombie-vote/motion-combat';
+import { computeCoverDrawRect } from '@/lib/superpower/vfx-engine';
 
 export interface ZombieVoteHostProps {
   roomCode?: string;
@@ -121,6 +126,9 @@ export function ZombieVoteHost({
   const [muted, setMuted] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraRef = useRef<CameraController | null>(null);
+  const mirrorRef = useRef(true);
   const controllerRef = useRef<ZombieVoteHostController | null>(null);
   const rendererRef = useRef<ZombieVoteRenderer | null>(null);
   const sfxRef = useRef<HostSfxEngine | null>(null);
@@ -237,11 +245,30 @@ export function ZombieVoteHost({
     };
   }, [roomCode]);
 
-  const handleStart = useCallback((session: StationSessionHandle) => {
+  const handleStart = useCallback(async (session: StationSessionHandle) => {
     const controller = controllerRef.current;
-    if (!controller) return;
+    if (!controller) throw new Error('ห้องเกมยังไม่พร้อม กรุณาลองอีกครั้ง');
 
     sfxRef.current?.unlock(session);
+
+    const camera = createCameraController({ video: videoRef.current });
+    cameraRef.current = camera;
+    session.registerTeardown(() => {
+      camera.stop?.();
+      if (cameraRef.current === camera) cameraRef.current = null;
+    });
+    await camera.open(displayModeRef.current === 'projector' ? 'environment' : 'user', { session, video: videoRef.current });
+    if (session.signal.aborted) {
+      camera.stop?.();
+      return;
+    }
+    const pose = await createPoseLandmarker({ session, numPoses: 1, allowCpuFallback: true });
+    const combat = createMotionCombat();
+    const nextTimestamp = createMonotonicTimestamp();
+    let lastVideoTime = -1;
+    let lastInference = 0;
+    let lastStream = camera.getStream();
+    let lastMirror: boolean | null = null;
 
     if (controller.getState().phase === 'ready') {
       controller.start();
@@ -276,13 +303,54 @@ export function ZombieVoteHost({
           }
           const ctx = canvas.getContext('2d');
           if (ctx) {
+            const currentStream = camera.getStream();
+            if (currentStream !== lastStream) {
+              combat.resetTracking();
+              lastStream = currentStream;
+              lastVideoTime = -1;
+            }
+            const video = videoRef.current;
+            const cameraReady = video && video.readyState >= 2 && video.videoWidth > 0;
+            const mirror = displayModeRef.current === 'ipad' ? camera.getFacingMode() === 'user' : mirrorRef.current;
+            if (lastMirror !== null && lastMirror !== mirror) combat.resetTracking();
+            lastMirror = mirror;
+            if (cameraReady) {
+              const rect = computeCoverDrawRect(video.videoWidth, video.videoHeight, width, height);
+              if (displayModeRef.current === 'ipad') {
+                ctx.save();
+                if (mirror) { ctx.translate(width, 0); ctx.scale(-1, 1); }
+                ctx.drawImage(video, rect.x, rect.y, rect.width, rect.height);
+                ctx.restore();
+              }
+              if (video.currentTime !== lastVideoTime && timestampMs - lastInference >= 50) {
+                lastVideoTime = video.currentTime;
+                lastInference = timestampMs;
+                try {
+                  const result = pose.task.detectForVideo(video, nextTimestamp(timestampMs));
+                  try {
+                    const landmarks = (result.landmarks?.[0] ?? []).map(point => ({
+                      ...point,
+                      x: (rect.x + (mirror ? 1 - point.x : point.x) * rect.width) / width,
+                      y: (rect.y + point.y * rect.height) / height,
+                    }));
+                    const motion = combat.update(landmarks, ctrl.getState().zombies.filter(z => z.dyingMs === 0), timestampMs);
+                    if (motion.player) ctrl.updatePlayer(motion.player);
+                    for (const id of motion.hits) ctrl.hitZombie(id);
+                  } finally { result.close?.(); }
+                } catch (error) {
+                  session.reportError(error);
+                  return;
+                }
+              }
+            }
             renderer.render(
               ctx,
               width,
               height,
               ctrl.getState(),
               displayModeRef.current,
-              timestampMs * 0.001
+              timestampMs * 0.001,
+              displayModeRef.current === 'ipad' && !!cameraReady
             );
           }
         }
@@ -295,6 +363,7 @@ export function ZombieVoteHost({
     session.registerTeardown(() => {
       running = false;
       window.cancelAnimationFrame(rafId);
+      combat.reset();
     });
   }, []);
 
@@ -308,8 +377,14 @@ export function ZombieVoteHost({
 
   const votePath = roomCode ? `/vote/${roomCode}` : '';
 
-  const topBarExtras = (
+  const topBarExtras = (context: StationRenderContext) => (
     <div className="flex items-center gap-2">
+      {context.displayMode === 'ipad' && context.phase === 'active' && <button type="button" aria-label="สลับกล้อง" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-black/55 text-zinc-200" onClick={() => {
+        const session = context.session;
+        const camera = cameraRef.current;
+        if (!session || !camera) return;
+        void camera.toggleFacingMode({ session, video: videoRef.current }).catch(error => { if (!session.signal.aborted) session.reportError(error); });
+      }}><SwitchCamera className="h-4 w-4" aria-hidden="true" /></button>}
       <div
         data-testid="transport-status-badge"
         className="hidden h-10 items-center gap-1.5 rounded-full border border-white/10 bg-black/50 px-3 text-xs font-medium text-zinc-300 backdrop-blur-md sm:inline-flex"
@@ -394,6 +469,9 @@ export function ZombieVoteHost({
         <HostStageSurface
           context={ctx}
           canvasRef={canvasRef}
+          videoRef={videoRef}
+          cameraRef={cameraRef}
+          mirrorRef={mirrorRef}
           displayModeRef={displayModeRef}
           roomCode={roomCode}
           votePath={votePath}
@@ -409,6 +487,9 @@ export function ZombieVoteHost({
 interface HostStageSurfaceProps {
   context: StationRenderContext;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  cameraRef: React.MutableRefObject<CameraController | null>;
+  mirrorRef: React.MutableRefObject<boolean>;
   displayModeRef: React.MutableRefObject<StationRenderContext['displayMode']>;
   roomCode: string;
   votePath: string;
@@ -420,6 +501,9 @@ interface HostStageSurfaceProps {
 function HostStageSurface({
   context,
   canvasRef,
+  videoRef,
+  cameraRef,
+  mirrorRef,
   displayModeRef,
   roomCode,
   votePath,
@@ -429,7 +513,19 @@ function HostStageSurface({
 }: HostStageSurfaceProps) {
   useEffect(() => {
     displayModeRef.current = context.displayMode;
-  }, [context.displayMode, displayModeRef]);
+    mirrorRef.current = context.calibration.mirror;
+  }, [context.displayMode, context.calibration.mirror, displayModeRef, mirrorRef]);
+
+  const previousMode = useRef(context.displayMode);
+  useEffect(() => {
+    if (previousMode.current === context.displayMode) return;
+    previousMode.current = context.displayMode;
+    const camera = cameraRef.current;
+    const session = context.session;
+    if (!camera || !session || context.phase !== 'active') return;
+    void camera.switchFacingMode(context.displayMode === 'ipad' ? 'user' : 'environment', { session, video: videoRef.current })
+      .catch(error => { if (!session.signal.aborted) session.reportError(error); });
+  }, [context.displayMode, context.phase, context.session, cameraRef, videoRef]);
 
   const isRunning = context.phase === 'active' && gameState !== null;
   const activeWindow = gameState?.activeWindow ?? null;
@@ -438,6 +534,7 @@ function HostStageSurface({
 
   return (
     <div className="relative h-full w-full">
+      <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed -left-[9999px] h-px w-px opacity-0" />
       <canvas
         ref={(node) => {
           canvasRef.current = node;

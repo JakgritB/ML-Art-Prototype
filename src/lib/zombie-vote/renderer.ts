@@ -8,7 +8,8 @@ export interface ZombieVoteRenderer {
     height: number,
     state: ZombieVoteGameState,
     displayMode: DisplayMode,
-    timeSec: number
+    timeSec: number,
+    cameraView?: boolean
   ): void;
   dispose(): void;
 }
@@ -442,13 +443,14 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
     w: number,
     h: number,
     z: ZombieEntity,
-    t: number
+    t: number,
+    projector: boolean
   ): void {
     const zx = Math.round(z.x * w);
     const zy = Math.round(z.y * h);
     const isBoss = z.kind === 'boss';
     const scale = isBoss ? 2.15 : z.kind === 'crawler' ? 1.1 : z.kind === 'leaper' ? 0.92 : 1;
-    const unit = Math.max(14, Math.round(Math.min(w, h) * 0.042 * scale));
+    const unit = Math.max(14, Math.round(Math.min(w, h) * 0.042 * scale * (projector ? 1.5 : 1)));
     const shamble = Math.sin(t * (z.kind === 'leaper' ? 12 : 6) + z.phaseOffset);
     const bob = Math.round(Math.abs(shamble) * (z.kind === 'leaper' ? -10 : -4));
 
@@ -653,7 +655,7 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
   }
 
   return {
-    render(ctx, width, height, state, displayMode, timeSec) {
+    render(ctx, width, height, state, displayMode, timeSec, cameraView = false) {
       if (width <= 0 || height <= 0) return;
       const projector = displayMode === 'projector';
 
@@ -668,7 +670,12 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
       }
 
       // 1) Act & Route-specific backdrop
-      if (state.act === 1 || state.route === null) {
+      if (projector) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+      } else if (cameraView) {
+        // The live camera has already been drawn by the station.
+      } else if (state.act === 1 || state.route === null) {
         drawTheaterHallBackdrop(ctx, width, height, projector, timeSec);
       } else if (state.route === 'rooftop') {
         drawRooftopBackdrop(ctx, width, height, projector, timeSec);
@@ -677,7 +684,7 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
       }
 
       // Act 3 steel exit gate
-      if (state.act === 3) {
+      if (state.act === 3 && !projector && !cameraView) {
         drawAct3ExitDoor(ctx, width, height, state, timeSec);
       }
 
@@ -689,10 +696,24 @@ export function createZombieVoteRenderer(): ZombieVoteRenderer {
       }
 
       // 2) Entities sorted back-to-front by Y
-      drawSurvivor(ctx, width, height, state, timeSec);
+      if (!cameraView && !projector) {
+        drawSurvivor(ctx, width, height, state, timeSec);
+      } else if (state.survivor.shieldMs > 0) {
+        const sx = Math.round(state.survivor.x * width);
+        const sy = Math.round(state.survivor.y * height);
+        const radius = Math.round(Math.min(width, height) * 0.14 * (1 + 0.04 * Math.sin(timeSec * 8)));
+        drawGlow(ctx, 'emerald', sx, sy, radius * 1.4, 0.45);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       const sortedZombies = [...state.zombies].sort((a, b) => a.y - b.y);
       for (const z of sortedZombies) {
-        drawZombie(ctx, width, height, z, timeSec);
+        drawZombie(ctx, width, height, z, timeSec, projector);
       }
 
       // 3) Sweeping laser action effect

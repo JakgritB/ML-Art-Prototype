@@ -12,12 +12,12 @@ _Avoid_: Mode, demo, page, app
 The output presentation setting that adapts a Station's visuals for either handheld exploration or live stage projection.
 _Avoid_: Screen mode, view mode, theme
 
-**iPad Mode**:
-The Display Mode for handheld trial on an iPad, displaying live camera imagery alongside interactive effects and touch controls.
-_Avoid_: Normal mode, preview mode, camera mode
+**Camera Mode**:
+The Display Mode for exploring a Station with live camera imagery alongside interactive effects and touch controls.
+_Avoid_: iPad Mode, normal mode, preview mode
 
 **Projector Mode**:
-The Display Mode for live stage projection from a computer near a projector, rendering only intended visuals over a pure-black backdrop with hidden interface controls.
+The Display Mode for live stage projection from a computer near a projector, rendering only intended visuals over a pure-black backdrop with auto-hiding interface controls (restorable by tap or keyboard shortcut).
 _Avoid_: Stage mode, fullscreen mode, presentation mode
 
 **Actor Blackout Mask**:

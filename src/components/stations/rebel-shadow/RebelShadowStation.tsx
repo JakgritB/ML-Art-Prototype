@@ -167,6 +167,10 @@ export function RebelShadowStation({
     initialFreezeDriftMode
   );
   const [isFrozen, setIsFrozen] = useState(false);
+  const [shadowScale, setShadowScale] = useState(1.4);
+  const [shadowOffset, setShadowOffset] = useState(0);
+  const placementRef = useRef({ scale: 1.4, offset: 0 });
+  placementRef.current = { scale: shadowScale, offset: shadowOffset };
   const [facingMode, setFacingMode] = useState<PreferredFacingMode>('user');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -433,7 +437,13 @@ export function RebelShadowStation({
             const ts = nextTimestamp(nowMs);
 
             runSegmenterFrameSafely(managedSegmenter.task, video, ts, (mask) => {
-              if (!mask) return;
+              if (!mask) {
+                if (sync.displayMode === 'projector') {
+                  ctx.fillStyle = '#000000';
+                  ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+                return;
+              }
 
               const metrics = measurePerformerMask(mask, {
                 mirror: mirrorVideo,
@@ -463,6 +473,8 @@ export function RebelShadowStation({
                 transform,
                 calibration: sync.calibration,
                 mirrorVideo,
+                shadowScale: placementRef.current.scale,
+                shadowOffsetX: placementRef.current.offset,
               });
 
               // Bounded, downscaled ring-buffer capture for Delayed Rebel
@@ -715,6 +727,12 @@ export function RebelShadowStation({
 
   const renderProjectorCalibrationExtras = () => (
     <div className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1 text-xs text-zinc-200">ขนาดเงา
+        <input aria-label="ขนาดเงา" type="range" min="0.5" max="2" step="0.05" value={shadowScale} onChange={event => setShadowScale(Number(event.target.value))} />
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-zinc-200">ตำแหน่งเงา
+        <input aria-label="ตำแหน่งเงา" type="range" min="-0.5" max="0.5" step="0.01" value={shadowOffset} onChange={event => setShadowOffset(Number(event.target.value))} />
+      </label>
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-semibold tracking-[0.14em] text-zinc-400 uppercase">
           Shadow Appearance

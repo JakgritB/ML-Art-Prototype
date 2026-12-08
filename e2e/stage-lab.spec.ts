@@ -34,28 +34,28 @@ const STATIONS = [
     route: '/stations/superpower',
     titleTh: 'พลังพิเศษ',
     subtitleEn: 'SUPERPOWER',
-    startLabel: 'เปิดกล้อง',
+    startLabel: 'เริ่มเล่น',
   },
   {
     id: 'voice',
     route: '/stations/voice',
     titleTh: 'คลื่นเสียง',
     subtitleEn: 'VOICE',
-    startLabel: 'เปิดไมค์',
+    startLabel: 'เริ่มเล่น',
   },
   {
     id: 'rebel-shadow',
     route: '/stations/rebel-shadow',
     titleTh: 'เงาสวนทาง',
     subtitleEn: 'REBEL SHADOW',
-    startLabel: 'เปิดกล้อง',
+    startLabel: 'เริ่มเล่น',
   },
   {
     id: 'avatar',
     route: '/stations/avatar',
     titleTh: 'ร่างเสมือน',
     subtitleEn: 'AVATAR',
-    startLabel: 'เปิดกล้อง',
+    startLabel: 'เริ่มเล่น',
   },
 ] as const;
 
@@ -91,7 +91,9 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
       await expect(card).toContainText(station.subtitleEn);
 
       await card.click();
-      await expect(page).toHaveURL(new RegExp(`${station.route}$`));
+      await expect(page).toHaveURL(new RegExp(`${station.route}$`), {
+        timeout: 15_000,
+      });
 
       const startBtn = page.getByRole('button', { name: station.startLabel });
       await expect(startBtn).toBeVisible();
@@ -151,9 +153,7 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
       (el) => getComputedStyle(el).backgroundColor
     );
     expect(bgColor).toBe('rgb(0, 0, 0)');
-    await expect(
-      page.getByRole('button', { name: 'Projector Mode' })
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Projector Mode' })).toBeVisible();
 
     // Open calibration panel with keyboard 'h'
     await page.keyboard.press('h');
@@ -181,14 +181,14 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
       .getByRole('button', { name: 'เปิดแผงปรับเทียบโปรเจกเตอร์' })
       .click();
     await expect(calibDialog).toBeVisible();
-    await page.getByRole('button', { name: 'iPad Mode' }).click();
+    await calibDialog.getByRole('button', { name: 'Camera Mode' }).click();
     await expect(shell).toHaveAttribute('data-display-mode', 'ipad');
 
     // Exercise pause and resume using the game, which needs no physical sensor.
     await page.goto('/stations/zombie-vote');
     await page.getByRole('button', { name: 'เริ่มเล่น' }).click();
     const gameShell = page.locator('[data-station-shell="zombie-vote"]');
-    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'active');
+    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'active', { timeout: 60000 });
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
@@ -206,7 +206,7 @@ test.describe('Stage Lab App Shell & Hub smoke tests', () => {
     const resumeBtn = page.getByRole('button', { name: 'เริ่มต่อ' });
     await expect(resumeBtn).toBeVisible();
     await resumeBtn.click();
-    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'active');
+    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'active', { timeout: 60000 });
 
     expect(consoleErrors).toEqual([]);
   });

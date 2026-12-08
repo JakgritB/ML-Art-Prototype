@@ -90,6 +90,7 @@ export interface RenderAvatarPuppetParams {
   readonly canvasHeight: number;
   readonly stageRect?: StageProjectionRect;
   readonly timeSec: number;
+  readonly transparentBackground?: boolean;
 }
 
 export interface AvatarPuppetRenderer {
@@ -1000,7 +1001,9 @@ export function createAvatarPuppetRenderer(
         params.stageRect ?? computeStageProjectionRect(canvasWidth, canvasHeight);
       const pose = projectSkeleton(skeleton, stageRect);
 
-      if (displayMode === 'projector') {
+      if (params.transparentBackground) {
+        ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      } else if (displayMode === 'projector') {
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, canvasWidth, canvasHeight);
       } else {

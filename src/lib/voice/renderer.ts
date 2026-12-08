@@ -3,6 +3,7 @@ import type { VoiceVisualState } from './visual-engine';
 export interface VoiceRenderOptions {
   readonly mirror?: boolean;
   readonly dpr?: number;
+  readonly transparentBackground?: boolean;
 }
 
 export interface VoiceCanvasRenderer {
@@ -82,8 +83,12 @@ export function createVoiceCanvasRenderer(): VoiceCanvasRenderer {
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, width, height);
+      if (options.transparentBackground) {
+        ctx.clearRect(0, 0, width, height);
+      } else {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+      }
 
       if (mirror) {
         ctx.translate(width, 0);

@@ -105,6 +105,8 @@ export function StationShell({
 }: StationShellProps) {
   const lifecycle = useStationLifecycle(station.id, { coordinator });
   const [infoOpen, setInfoOpen] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [lastInteraction, setLastInteraction] = useState(0);
   const [displayState, dispatchDisplay] = useReducer(
     displayModeReducer,
     {
@@ -113,6 +115,12 @@ export function StationShell({
     },
     createInitialDisplayModeState
   );
+
+  useEffect(() => {
+    if (lifecycle.snapshot.phase !== 'active' || infoOpen || displayState.calibrationOpen) return;
+    const timer = window.setTimeout(() => setControlsVisible(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [lifecycle.snapshot.phase, infoOpen, displayState.calibrationOpen, lastInteraction]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -176,11 +184,13 @@ export function StationShell({
     void lifecycle.resume(onStart);
   }, [lifecycle, onStart]);
 
+  const chromeVisible = lifecycle.snapshot.phase !== 'active' || controlsVisible;
+
   const renderContext: StationRenderContext = {
     phase: lifecycle.snapshot.phase,
     displayMode: displayState.displayMode,
     pureBlackBackdrop: displayState.pureBlackBackdrop,
-    controlsVisible: displayState.controlsVisible,
+    controlsVisible: chromeVisible,
     preferredFacingMode: displayState.preferredFacingMode,
     calibration: displayState.calibration,
     session: lifecycle.session,
@@ -202,6 +212,7 @@ export function StationShell({
       data-station-shell={station.id}
       data-display-mode={displayState.displayMode}
       data-lifecycle-phase={lifecycle.snapshot.phase}
+      onPointerDownCapture={() => { setControlsVisible(true); setLastInteraction(value => value + 1); }}
       className="relative h-dvh w-full overflow-hidden text-zinc-100 select-none"
       style={{
         backgroundColor: displayState.pureBlackBackdrop ? '#000000' : '#08090d',
@@ -213,7 +224,7 @@ export function StationShell({
       </div>
 
       {/* Floating glass top controls */}
-      {displayState.controlsVisible && (
+      {chromeVisible && (
         <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-3 sm:p-4">
           <div className="pointer-events-auto flex items-center gap-2">
             <Link
@@ -262,7 +273,7 @@ export function StationShell({
                 }`}
               >
                 <Tablet className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>iPad Mode</span>
+                <span>Camera Mode</span>
               </button>
               <button
                 type="button"
@@ -285,6 +296,17 @@ export function StationShell({
               </button>
             </div>
 
+            {displayState.displayMode === 'projector' && !displayState.calibrationOpen && (
+              <button
+                type="button"
+                aria-label="เปิดแผงปรับเทียบโปรเจกเตอร์"
+                onClick={() => dispatchDisplay({ type: 'TOGGLE_CALIBRATION' })}
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-black/55 text-zinc-200 backdrop-blur-md transition hover:border-white/25 hover:bg-black/75 hover:text-white"
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+
             <button
               type="button"
               aria-label="ข้อมูลสเตชัน"
@@ -303,7 +325,7 @@ export function StationShell({
       )}
 
       {/* Closed-by-default (i) Station Info Drawer */}
-      {displayState.controlsVisible && infoOpen && (
+      {chromeVisible && infoOpen && (
         <aside
           role="dialog"
           aria-label="ข้อมูลสเตชัน"
@@ -359,8 +381,10 @@ export function StationShell({
         </aside>
       )}
 
-      {/* Discreet Projector Mode corner tap hotspot */}
-      {displayState.displayMode === 'projector' && !displayState.calibrationOpen && (
+      {/* Discreet Projector Mode corner tap hotspot when chrome is auto-hidden */}
+      {displayState.displayMode === 'projector' &&
+        !displayState.calibrationOpen &&
+        !chromeVisible && (
         <button
           type="button"
           aria-label="เปิดแผงปรับเทียบโปรเจกเตอร์"
@@ -524,7 +548,7 @@ export function StationShell({
               className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
             >
               <Tablet className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>iPad Mode</span>
+              <span>Camera Mode</span>
             </button>
             <Link
               href="/"
@@ -617,14 +641,14 @@ export function StationShell({
               <h2 className="text-lg font-semibold text-white">
                 {lifecycle.snapshot.error?.kind === 'permission-denied'
                   ? station.startKind === 'microphone'
-                    ? 'ยังไม่ได้อนุญาตไมโครโฟน'
+                    ? 'ยังไม่ได้อนุญาตกล้องหรือไมโครโฟน'
                     : 'ยังไม่ได้อนุญาตกล้อง'
                   : 'เชื่อมต่ออุปกรณ์ไม่สำเร็จ'}
               </h2>
               <p className="text-sm leading-relaxed text-zinc-400">
                 {lifecycle.snapshot.error?.kind === 'permission-denied'
                   ? station.startKind === 'microphone'
-                    ? 'เปิดใน Safari: แตะไอคอน aA หรือ การตั้งค่าเว็บไซต์ → ไมโครโฟน → อนุญาต แล้วลองใหม่'
+                    ? 'เปิดใน Safari: แตะไอคอน aA หรือ การตั้งค่าเว็บไซต์ → อนุญาตกล้องและไมโครโฟน แล้วลองใหม่'
                     : 'เปิดใน Safari: แตะไอคอน aA หรือ การตั้งค่าเว็บไซต์ → กล้อง → อนุญาต แล้วลองใหม่'
                   : 'ตรวจสอบว่าไม่มีแอปอื่นใช้งานกล้องหรือไมโครโฟนอยู่ แล้วกดลองอีกครั้ง'}
               </p>
@@ -655,7 +679,7 @@ export function StationShell({
       )}
 
       {/* Optional floating bottom bar */}
-      {displayState.controlsVisible && renderedBottomBar && (
+      {chromeVisible && renderedBottomBar && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center p-3 sm:p-4">
           <div className="pointer-events-auto">{renderedBottomBar}</div>
         </div>

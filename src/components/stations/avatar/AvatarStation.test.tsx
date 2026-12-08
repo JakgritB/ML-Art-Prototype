@@ -138,7 +138,7 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
     expect(media.getUserMedia).not.toHaveBeenCalled();
     expect(vision.createPoseLandmarker).not.toHaveBeenCalled();
     expect(vision.createImageSegmenter).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'เปิดกล้อง' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'เริ่มเล่น' })).toBeInTheDocument();
     expect(screen.queryByTestId('avatar-pip-preview')).not.toBeInTheDocument();
     assertDomHasNoEmojis(container, 'AvatarStation idle');
   });
@@ -158,7 +158,7 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
 
     await waitFor(() => {
       const shell = container.querySelector('[data-station-shell="avatar"]');
@@ -221,12 +221,13 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    // Start in iPad Mode
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    // Start in Camera Mode -> full-screen camera preview is mounted
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       const shell = container.querySelector('[data-station-shell="avatar"]');
       expect(shell).toHaveAttribute('data-lifecycle-phase', 'active');
     });
+    expect(container.querySelector('video')).toBeInTheDocument();
     expect(vision.createImageSegmenter).not.toHaveBeenCalled();
 
     // Switch to Projector Mode -> PiP disappears, pure #000000 backdrop, ImageSegmenter loads lazily
@@ -241,19 +242,21 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
       expect(vision.createImageSegmenter).toHaveBeenCalledTimes(1);
     });
 
-    // Open hidden Projector Calibration drawer via 'H' key and inspect X-offset & Scale sliders
+    // Open hidden Projector Calibration drawer via 'H' key and inspect default 1.4x Scale & centered X-offset
     await user.keyboard('h');
     expect(
       screen.getByRole('dialog', { name: /Projector Calibration/i })
     ).toBeInTheDocument();
 
     const xOffsetSlider = screen.getByRole('slider', { name: /X-Offset/i });
+    expect(xOffsetSlider).toHaveValue('0');
     expect(xOffsetSlider).toHaveAttribute('min', '-0.45');
     expect(xOffsetSlider).toHaveAttribute('max', '0.45');
     fireEvent.change(xOffsetSlider, { target: { value: '0.28' } });
     expect(xOffsetSlider).toHaveValue('0.28');
 
     const scaleSlider = screen.getByRole('slider', { name: /Scale/i });
+    expect(scaleSlider).toHaveValue('1.4');
     expect(scaleSlider).toHaveAttribute('min', '0.5');
     expect(scaleSlider).toHaveAttribute('max', '1.6');
     fireEvent.change(scaleSlider, { target: { value: '1.35' } });
@@ -302,7 +305,7 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       expect(
         container.querySelector('[data-station-shell="avatar"]')
@@ -367,7 +370,7 @@ describe('AvatarStation — App Shell & Lifecycle Seam', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'เปิดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'เริ่มเล่น' }));
     await waitFor(() => {
       expect(
         container.querySelector('[data-station-shell="avatar"]')

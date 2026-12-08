@@ -23,28 +23,28 @@ describe('canonical Station registry', () => {
         route: '/stations/superpower',
         titleTh: 'พลังพิเศษ',
         subtitleEn: 'SUPERPOWER',
-        startActionLabel: 'เปิดกล้อง',
+        startActionLabel: 'เริ่มเล่น',
       },
       {
         id: 'voice',
         route: '/stations/voice',
         titleTh: 'คลื่นเสียง',
         subtitleEn: 'VOICE',
-        startActionLabel: 'เปิดไมค์',
+        startActionLabel: 'เริ่มเล่น',
       },
       {
         id: 'rebel-shadow',
         route: '/stations/rebel-shadow',
         titleTh: 'เงาสวนทาง',
         subtitleEn: 'REBEL SHADOW',
-        startActionLabel: 'เปิดกล้อง',
+        startActionLabel: 'เริ่มเล่น',
       },
       {
         id: 'avatar',
         route: '/stations/avatar',
         titleTh: 'ร่างเสมือน',
         subtitleEn: 'AVATAR',
-        startActionLabel: 'เปิดกล้อง',
+        startActionLabel: 'เริ่มเล่น',
       },
     ]);
   });

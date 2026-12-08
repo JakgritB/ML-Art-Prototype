@@ -28,6 +28,7 @@ import {
 } from '@/lib/vision/actor-blackout-mask';
 import {
   createCameraController,
+  getCameraDefaultsForDisplayMode,
   prepareCameraVideoElement,
   type CameraController,
 } from '@/lib/vision/camera';
@@ -115,7 +116,10 @@ export function VoiceStation({
   const station = getStationById('voice');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const blackoutVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewCameraRef = useRef<CameraController | null>(null);
+  const previousDisplayModeRef = useRef<DisplayMode>('ipad');
+  const cameraSwitchPromiseRef = useRef<Promise<unknown> | null>(null);
   const analyzerRef = useRef(
     createVoiceSignalAnalyzer({
       defaultCalibrationDurationMs: calibrationDurationMs,
@@ -129,6 +133,7 @@ export function VoiceStation({
   const [hud, setHud] = useState<VoiceHudState>(INITIAL_HUD_STATE);
   const [stagePhase, setStagePhase] = useState<StationLifecyclePhase>('idle');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('ipad');
+  const [previewFacing, setPreviewFacing] = useState<'user' | 'environment'>('user');
   const [activeSession, setActiveSession] =
     useState<StationSessionHandle | null>(null);
 
@@ -159,6 +164,29 @@ export function VoiceStation({
     cameraBlackoutEnabledRef.current = cameraBlackoutEnabled;
   }, [cameraBlackoutEnabled]);
 
+  useEffect(() => {
+    if (previousDisplayModeRef.current === displayMode) return;
+    previousDisplayModeRef.current = displayMode;
+    const camera = previewCameraRef.current;
+    if (!camera || !activeSession || stagePhase !== 'active') return;
+    const targetFacing = getCameraDefaultsForDisplayMode(displayMode).facingMode;
+    const switchPromise = camera
+      .switchFacingMode(targetFacing, {
+        session: activeSession,
+        video: previewVideoRef.current,
+      })
+      .then((result) => setPreviewFacing(result.facingMode))
+      .catch((error) => {
+        if (!activeSession.signal.aborted) activeSession.reportError(error);
+      })
+      .finally(() => {
+        if (cameraSwitchPromiseRef.current === switchPromise) {
+          cameraSwitchPromiseRef.current = null;
+        }
+      });
+    cameraSwitchPromiseRef.current = switchPromise;
+  }, [displayMode, activeSession, stagePhase]);
+
   const teardownCameraBlackout = useCallback(() => {
     blackoutRunTokenRef.current += 1;
     const runtime = blackoutRuntimeRef.current;
@@ -168,7 +196,6 @@ export function VoiceStation({
       runtime.unregisterSessionTeardown = null;
       runtime.pipeline.dispose();
       runtime.segmenter.close();
-      runtime.camera.stop();
       if (runtime.layerCanvas) {
         runtime.layerCanvas.width = 0;
         runtime.layerCanvas.height = 0;
@@ -237,28 +264,30 @@ export function VoiceStation({
       setCameraBlackoutStatus('loading');
       setCameraBlackoutError(null);
 
-      const videoEl = blackoutVideoRef.current;
+      const videoEl = previewVideoRef.current;
       if (videoEl) {
         prepareCameraVideoElement(videoEl);
       }
 
-      const camera = createCamera({
-        video: videoEl,
-        initialFacingMode: 'environment',
-        width: 640,
-        height: 360,
-      });
+      const pendingSwitch = cameraSwitchPromiseRef.current;
+      if (pendingSwitch) {
+        await pendingSwitch;
+      }
+      if (cancelled || token !== blackoutRunTokenRef.current) {
+        return;
+      }
+
+      const camera = previewCameraRef.current;
+      if (!camera || !camera.isActive()) {
+        setCameraBlackoutStatus('off');
+        return;
+      }
 
       let managedSegmenter: ManagedVisionTask<ImageSegmenterLike> | null = null;
       let pipeline: ActorBlackoutPipeline | null = null;
 
       try {
-        await camera.open('environment', {
-          video: videoEl,
-        });
-
         if (cancelled || token !== blackoutRunTokenRef.current) {
-          camera.stop();
           return;
         }
 
@@ -269,7 +298,6 @@ export function VoiceStation({
 
         if (cancelled || token !== blackoutRunTokenRef.current) {
           managedSegmenter.close();
-          camera.stop();
           return;
         }
 
@@ -305,7 +333,6 @@ export function VoiceStation({
               } else {
                 pipeline?.dispose();
                 managedSegmenter?.close();
-                camera.stop();
               }
             }
           );
@@ -317,7 +344,6 @@ export function VoiceStation({
       } catch {
         pipeline?.dispose();
         managedSegmenter?.close();
-        camera.stop();
         if (!cancelled && token === blackoutRunTokenRef.current) {
           setCameraBlackoutStatus('error');
           setCameraBlackoutError('เปิดกล้องไม่ได้ — ไมค์ยังทำงานปกติ');
@@ -343,11 +369,34 @@ export function VoiceStation({
 
   const handleStart = useCallback(
     async (session: StationSessionHandle) => {
-      const capture = await openAudioCapture({ session });
+      const audioPromise = openAudioCapture({ session });
+      const initialFacing = getCameraDefaultsForDisplayMode(
+        displayModeRef.current
+      ).facingMode;
+      previousDisplayModeRef.current = displayModeRef.current;
+      const camera = createCamera({
+        video: previewVideoRef.current,
+        initialFacingMode: initialFacing,
+      });
+      previewCameraRef.current = camera;
+      session.registerTeardown(() => {
+        camera.stop();
+        if (previewCameraRef.current === camera) previewCameraRef.current = null;
+      });
+      const cameraPromise = camera.open(initialFacing, {
+        session,
+        video: previewVideoRef.current,
+      });
+      const [capture, cameraResult] = await Promise.all([
+        audioPromise,
+        cameraPromise,
+      ]);
       if (session.signal.aborted) {
         capture.stop();
+        camera.stop();
         return;
       }
+      setPreviewFacing(cameraResult.facingMode);
 
       audioCaptureRef.current = capture;
       visualEngineRef.current.reset();
@@ -415,11 +464,12 @@ export function VoiceStation({
             rendererRef.current.render(ctx2d, visualState, width, height, {
               mirror: currentMode === 'projector' ? cal.mirror : false,
               dpr,
+              transparentBackground: currentMode === 'ipad',
             });
 
             // Optional camera-driven Actor Blackout Mask in Projector Mode only
             const blackoutRuntime = blackoutRuntimeRef.current;
-            const videoEl = blackoutVideoRef.current;
+            const videoEl = previewVideoRef.current;
             if (
               blackoutRuntime &&
               currentMode === 'projector' &&
@@ -533,7 +583,7 @@ export function VoiceStation({
         setHud(INITIAL_HUD_STATE);
       });
     },
-    [openAudioCapture, teardownCameraBlackout]
+    [openAudioCapture, teardownCameraBlackout, createCamera]
   );
 
   const ringStrokeDashoffset =
@@ -548,6 +598,12 @@ export function VoiceStation({
       bottomBar={(ctx) =>
         ctx.phase === 'active' ? (
           <div className="flex items-center gap-2.5 rounded-full border border-white/12 bg-black/65 px-2.5 py-2 backdrop-blur-xl">
+            {ctx.displayMode === 'ipad' && <button type="button" aria-label="สลับกล้อง" className="rounded-full p-2 text-zinc-200" onClick={() => {
+              const camera = previewCameraRef.current;
+              const session = ctx.session;
+              if (!camera || !session) return;
+              void camera.toggleFacingMode({ session, video: previewVideoRef.current }).then(result => setPreviewFacing(result.facingMode)).catch(error => { if (!session.signal.aborted) session.reportError(error); });
+            }}><SwitchCamera className="h-5 w-5" aria-hidden="true" /></button>}
             <button
               type="button"
               onClick={handleCalibrate}
@@ -722,7 +778,8 @@ export function VoiceStation({
         <VoiceStage
           context={ctx}
           canvasRef={canvasRef}
-          blackoutVideoRef={blackoutVideoRef}
+          previewVideoRef={previewVideoRef}
+          previewFacing={previewFacing}
           calibrationRef={calibrationRef}
           displayModeRef={displayModeRef}
           onSyncShellState={handleSyncShellState}
@@ -736,7 +793,8 @@ export function VoiceStation({
 interface VoiceStageProps {
   readonly context: StationRenderContext;
   readonly canvasRef: React.RefObject<HTMLCanvasElement | null>;
-  readonly blackoutVideoRef: React.RefObject<HTMLVideoElement | null>;
+  readonly previewVideoRef: React.RefObject<HTMLVideoElement | null>;
+  readonly previewFacing: 'user' | 'environment';
   readonly calibrationRef: React.MutableRefObject<ProjectorCalibration>;
   readonly displayModeRef: React.MutableRefObject<DisplayMode>;
   readonly onSyncShellState: (
@@ -750,7 +808,8 @@ interface VoiceStageProps {
 function VoiceStage({
   context,
   canvasRef,
-  blackoutVideoRef,
+  previewVideoRef,
+  previewFacing,
   calibrationRef,
   displayModeRef,
   onSyncShellState,
@@ -794,21 +853,14 @@ function VoiceStage({
 
   return (
     <div className="relative h-full w-full bg-black">
+      <video ref={previewVideoRef} autoPlay playsInline muted aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${previewFacing === 'user' ? '-scale-x-100' : ''} ${context.displayMode === 'ipad' && context.phase === 'active' ? '' : 'invisible'}`} />
       <canvas
         ref={(node) => {
           canvasRef.current = node;
           context.bindWebGLCanvas(node);
         }}
         data-testid="voice-stage-canvas"
-        className="block h-full w-full bg-black"
-      />
-      <video
-        ref={blackoutVideoRef}
-        autoPlay
-        playsInline
-        muted
-        aria-hidden="true"
-        className="pointer-events-none fixed -top-px -left-px h-px w-px opacity-0"
+        className="absolute inset-0 block h-full w-full"
       />
     </div>
   );
