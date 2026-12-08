@@ -1,5 +1,5 @@
-import { StationPlaceholder } from '@/components/station/StationPlaceholder';
+import { ZombieVoteHost } from '@/components/zombie-vote/ZombieVoteHost';
 
 export default function ZombieVoteStationPage() {
-  return <StationPlaceholder stationId="zombie-vote" />;
+  return <ZombieVoteHost />;
 }
