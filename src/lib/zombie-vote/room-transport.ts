@@ -439,6 +439,10 @@ export function registerRealtimeTransportFactory(
   registeredRealtimeFactory = factory;
 }
 
+export function getRegisteredRealtimeTransportFactory(): RealtimeTransportFactory | null {
+  return registeredRealtimeFactory;
+}
+
 export interface CreateRoomTransportOptions {
   readonly preferRealtime?: boolean;
 }

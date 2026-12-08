@@ -22,6 +22,8 @@ export default defineConfig({
   webServer: {
     command: `npx next dev --port ${PORT} --hostname 127.0.0.1`,
     url: BASE_URL,
+    // Keep browser tests deterministic even when local live credentials exist.
+    env: { NEXT_PUBLIC_SUPABASE_URL: '', NEXT_PUBLIC_SUPABASE_ANON_KEY: '' },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

@@ -41,6 +41,7 @@ import {
   type RoomTransport,
 } from '@/lib/zombie-vote/room-transport';
 import { createHostSfxEngine, type HostSfxEngine } from '@/lib/zombie-vote/sfx';
+import { ensureSupabaseRoomTransportRegistered } from '@/lib/zombie-vote/supabase-transport';
 import type { ChoiceId } from '@/lib/zombie-vote/types';
 
 export interface ZombieVoteHostProps {
@@ -143,6 +144,9 @@ export function ZombieVoteHost({
   useEffect(() => {
     if (!roomCode) return;
 
+    if (!injectedTransport) {
+      ensureSupabaseRoomTransportRegistered();
+    }
     const transport = injectedTransport ?? createRoomTransport();
     const parsedTimings = timingsKey
       ? (JSON.parse(timingsKey) as Partial<ZombieVoteTimings>)

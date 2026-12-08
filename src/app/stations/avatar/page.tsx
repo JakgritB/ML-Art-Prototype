@@ -1,5 +1,5 @@
-import { StationPlaceholder } from '@/components/station/StationPlaceholder';
+import { AvatarStation } from '@/components/stations/avatar/AvatarStation';
 
 export default function AvatarStationPage() {
-  return <StationPlaceholder stationId="avatar" />;
+  return <AvatarStation />;
 }

@@ -1,5 +1,5 @@
-import { StationPlaceholder } from '@/components/station/StationPlaceholder';
+import { VoiceStation } from '@/components/stations/voice/VoiceStation';
 
 export default function VoiceStationPage() {
-  return <StationPlaceholder stationId="voice" />;
+  return <VoiceStation />;
 }

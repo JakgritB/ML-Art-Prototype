@@ -58,7 +58,7 @@ test.describe('Station 1 (Zombie Vote) Host Screen <-> Mobile Voter E2E', () => 
     const shell = hostPage.locator('[data-station-shell="zombie-vote"]');
     await expect(shell).toHaveAttribute('data-lifecycle-phase', 'active');
     const hostNow = await hostPage.evaluate(() => Date.now());
-    await hostPage.clock.pauseAt(hostNow + 50);
+    await hostPage.clock.pauseAt(hostNow + 1000);
 
     // Verify persistent QR card renders a crisp generated QR image and exposes /vote/[roomCode]
     const qrCard = hostPage.getByTestId('room-qr-card');

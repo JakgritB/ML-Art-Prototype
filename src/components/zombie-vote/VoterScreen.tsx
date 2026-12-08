@@ -12,6 +12,7 @@ import {
   type RoomTransport,
   type VoterRoomChannel,
 } from '@/lib/zombie-vote/room-transport';
+import { ensureSupabaseRoomTransportRegistered } from '@/lib/zombie-vote/supabase-transport';
 import type { ChoiceId, RoomStateSnapshot } from '@/lib/zombie-vote/types';
 
 export interface VoterScreenProps {
@@ -62,6 +63,9 @@ export function VoterScreen({
 
   useEffect(() => {
     const resolvedVoterId = injectedVoterId ?? getOrCreateVoterId();
+    if (!injectedTransport) {
+      ensureSupabaseRoomTransportRegistered();
+    }
     const transport = injectedTransport ?? createRoomTransport();
     const channel = transport.joinVoterRoom(roomCode, resolvedVoterId);
     channelRef.current = channel;

@@ -1,5 +1,5 @@
-import { StationPlaceholder } from '@/components/station/StationPlaceholder';
+import { SuperpowerStation } from '@/components/stations/superpower/SuperpowerStation';
 
 export default function SuperpowerStationPage() {
-  return <StationPlaceholder stationId="superpower" />;
+  return <SuperpowerStation />;
 }

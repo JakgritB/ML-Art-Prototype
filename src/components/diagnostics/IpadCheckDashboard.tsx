@@ -50,6 +50,7 @@ import {
   type RealtimeProbeAdapter,
   type RealtimeProbeResult,
 } from '@/lib/diagnostics/realtime-probe';
+import { ensureSupabaseRealtimeProbeRegistered } from '@/lib/diagnostics/supabase-realtime-probe';
 import {
   StationCoordinator,
   type StationSessionHandle,
@@ -747,6 +748,9 @@ export function IpadCheckDashboard({
   const handleRunRealtimePing = useCallback(async () => {
     setRealtimeLoading(true);
     try {
+      if (!realtimeProbe) {
+        ensureSupabaseRealtimeProbeRegistered();
+      }
       const probe = realtimeProbe ?? getActiveRealtimeProbe();
       const result = await probe.ping();
       setRealtimeResult(result);
