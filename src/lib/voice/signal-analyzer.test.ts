@@ -280,5 +280,10 @@ describe('Voice Signal Analyzer — Hardware Sensor Seam', () => {
     analyzer.analyzeFrame(loudRoom, SAMPLE_RATE, 540);
     const calibrated = analyzer.analyzeFrame(loudRoom, SAMPLE_RATE, 620);
     expect(calibrated.noiseFloorRms).toBeLessThanOrEqual(0.08);
+
+    // Lowering Mic Gain rescales noiseFloorRms proportionally instead of trapping speech below the old floor
+    const floorBefore = analyzer.getNoiseFloorRms();
+    analyzer.setInputGain(1.0);
+    expect(analyzer.getNoiseFloorRms()).toBeLessThan(floorBefore);
   });
 });

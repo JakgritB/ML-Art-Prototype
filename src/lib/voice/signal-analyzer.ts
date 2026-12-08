@@ -332,7 +332,21 @@ export function createVoiceSignalAnalyzer(
     },
 
     setInputGain(gain: number) {
-      inputGain = clamp(gain, VOICE_MIC_GAIN_MIN, VOICE_MIC_GAIN_MAX);
+      const nextGain = clamp(gain, VOICE_MIC_GAIN_MIN, VOICE_MIC_GAIN_MAX);
+      if (inputGain > 0 && nextGain !== inputGain) {
+        const ratio = nextGain / inputGain;
+        noiseFloorRms = clamp(
+          noiseFloorRms * ratio,
+          minNoiseFloorRms,
+          MAX_CALIBRATED_NOISE_FLOOR
+        );
+        adaptiveFloorRms = clamp(
+          adaptiveFloorRms * ratio,
+          minNoiseFloorRms,
+          MAX_CALIBRATED_NOISE_FLOOR
+        );
+      }
+      inputGain = nextGain;
     },
 
     getInputGain(): number {
@@ -427,7 +441,7 @@ export function createVoiceSignalAnalyzer(
       const alpha = excessRms > smoothedRms ? 0.5 : 0.2;
       smoothedRms = smoothedRms + alpha * (excessRms - smoothedRms);
 
-      const smoothedLevel = clamp(smoothedRms / 0.16, 0, 1);
+      const smoothedLevel = clamp(smoothedRms / 0.12, 0, 1);
       const whisperIntensity = computeWhisperIntensity(smoothedRms);
 
       let pitchHz: number | null = null;

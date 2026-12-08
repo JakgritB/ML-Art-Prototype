@@ -113,7 +113,7 @@ describe('Voice Audio Capture Adapter — Hardware Sensor Seam', () => {
       audio: {
         echoCancellation: { ideal: false },
         noiseSuppression: { ideal: false },
-        autoGainControl: { ideal: false },
+        autoGainControl: { ideal: true },
       },
     });
 

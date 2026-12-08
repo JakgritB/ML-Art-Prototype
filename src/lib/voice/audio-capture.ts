@@ -203,8 +203,8 @@ export async function openVoiceAudioCapture(
       const audioConstraints: MediaTrackConstraints = {
         echoCancellation: { ideal: false },
         noiseSuppression: { ideal: false },
-        autoGainControl: { ideal: false },
-        ...(deviceId ? { deviceId: { ideal: deviceId } } : {}),
+        autoGainControl: { ideal: true },
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       };
       stream = await mediaDevices.getUserMedia({
         video: false,
@@ -220,7 +220,7 @@ export async function openVoiceAudioCapture(
       usedConstraintFallback = true;
       stream = await mediaDevices.getUserMedia({
         video: false,
-        audio: true,
+        audio: deviceId ? { deviceId: { ideal: deviceId } } : true,
       });
     }
 
