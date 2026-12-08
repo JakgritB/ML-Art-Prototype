@@ -103,7 +103,7 @@ describe('Camera Adapter — Hardware Sensor Seam', () => {
       mirror: true,
     });
     expect(getCameraDefaultsForDisplayMode('projector')).toEqual({
-      facingMode: 'environment',
+      facingMode: 'user',
       mirror: false,
     });
     expect(toggleFacingMode('user')).toBe('environment');

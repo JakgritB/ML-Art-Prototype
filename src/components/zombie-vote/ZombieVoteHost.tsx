@@ -137,6 +137,7 @@ export function ZombieVoteHost({
   const [connectionStatus, setConnectionStatus] =
     useState<RoomConnectionStatus>('offline-demo');
   const [muted, setMuted] = useState(false);
+  const [facing, setFacing] = useState<'user' | 'environment'>('user');
   const [virtualBackdropEnabled, setVirtualBackdropEnabled] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -281,7 +282,8 @@ export function ZombieVoteHost({
       camera.stop?.();
       if (cameraRef.current === camera) cameraRef.current = null;
     });
-    await camera.open(displayModeRef.current === 'projector' ? 'environment' : 'user', { session, video: videoRef.current });
+    const opened = await camera.open('user', { session, video: videoRef.current });
+    if (opened?.facingMode) setFacing(opened.facingMode);
     if (session.signal.aborted) {
       camera.stop?.();
       return;
@@ -584,12 +586,12 @@ export function ZombieVoteHost({
 
   const topBarExtras = (context: StationRenderContext) => (
     <div className="flex items-center gap-2">
-      {context.phase === 'active' && <button type="button" aria-label="สลับกล้อง" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-black/55 text-zinc-200" onClick={() => {
+      {context.phase === 'active' && <button type="button" aria-label="สลับกล้อง" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/12 bg-black/55 px-3 text-xs font-medium text-zinc-200 backdrop-blur-md transition hover:border-white/25 hover:bg-black/75 hover:text-white" onClick={() => {
         const session = context.session;
         const camera = cameraRef.current;
         if (!session || !camera) return;
-        void camera.toggleFacingMode({ session, video: videoRef.current }).catch(error => { if (!session.signal.aborted) session.reportError(error); });
-      }}><SwitchCamera className="h-4 w-4" aria-hidden="true" /></button>}
+        void camera.toggleFacingMode({ session, video: videoRef.current }).then((res) => { if (res?.facingMode) setFacing(res.facingMode); else setFacing((prev) => (prev === 'user' ? 'environment' : 'user')); }).catch(error => { if (!session.signal.aborted) session.reportError(error); });
+      }}><SwitchCamera className="h-4 w-4" aria-hidden="true" /><span>{facing === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}</span></button>}
       <div
         data-testid="transport-status-badge"
         className="hidden h-10 items-center gap-1.5 rounded-full border border-white/10 bg-black/50 px-3 text-xs font-medium text-zinc-300 backdrop-blur-md sm:inline-flex"
@@ -806,14 +808,8 @@ function HostStageSurface({
 
   const previousMode = useRef(context.displayMode);
   useEffect(() => {
-    if (previousMode.current === context.displayMode) return;
     previousMode.current = context.displayMode;
-    const camera = cameraRef.current;
-    const session = context.session;
-    if (!camera || !session || context.phase !== 'active') return;
-    void camera.switchFacingMode(context.displayMode === 'ipad' ? 'user' : 'environment', { session, video: videoRef.current })
-      .catch(error => { if (!session.signal.aborted) session.reportError(error); });
-  }, [context.displayMode, context.phase, context.session, cameraRef, videoRef]);
+  }, [context.displayMode]);
 
   const isRunning = context.phase === 'active' && gameState !== null;
   const activeWindow = gameState?.activeWindow ?? null;

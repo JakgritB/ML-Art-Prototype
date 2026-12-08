@@ -35,7 +35,7 @@ describe('Display Mode & Projector Calibration state', () => {
     expect(projector.pureBlackBackdrop).toBe(true);
     expect(projector.controlsVisible).toBe(false);
     expect(projector.calibrationOpen).toBe(false);
-    expect(projector.preferredFacingMode).toBe('environment');
+    expect(projector.preferredFacingMode).toBe('user');
     expect(projector.calibration.mirror).toBe(false);
 
     const backToIpad = displayModeReducer(projector, {

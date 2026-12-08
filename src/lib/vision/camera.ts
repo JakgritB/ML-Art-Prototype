@@ -80,7 +80,7 @@ export function getCameraDefaultsForDisplayMode(
 ): CameraDefaults {
   if (displayMode === 'projector') {
     return {
-      facingMode: 'environment',
+      facingMode: 'user',
       mirror: false,
     };
   }

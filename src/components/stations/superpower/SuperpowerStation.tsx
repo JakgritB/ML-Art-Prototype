@@ -149,7 +149,7 @@ export function SuperpowerStation({ coordinator, mediaDevices, isSecureContext, 
     const audio = createSuperpowerSfx({ session, initialMuted: mutedRef.current, createAudioContext });
     audioRef.current = audio;
     session.registerTeardown(() => { audio.dispose(); if (audioRef.current === audio) audioRef.current = null; });
-    const targetFacing = modeRef.current === 'projector' ? 'environment' : facingRef.current;
+    const targetFacing = facingRef.current;
     const opened = await getCamera().open(targetFacing, { session, video: videoRef.current });
     setFacing(opened.facingMode);
     const hands = await createHandLandmarker({ session, backend: visionBackend, preferredDelegate, allowCpuFallback: true, numHands: maxHandsRef.current });
@@ -270,11 +270,11 @@ export function SuperpowerStation({ coordinator, mediaDevices, isSecureContext, 
       <div role="list" aria-label="ตัวบอกท่าทางพลังพิเศษ" className="flex gap-1">
         {SUPERPOWER_GESTURE_INDICATORS.map(item => <div key={item.gesture} role="listitem" aria-label={item.ariaLabel} data-gesture={item.gesture} data-active={gesture === item.gesture} className={`rounded-full border p-2 ${gesture === item.gesture ? item.accentClass : 'border-transparent text-zinc-500'}`}><GesturePoseIcon gesture={item.gesture} className="h-5 w-5" /></div>)}
       </div>
-      <button type="button" aria-label="สลับกล้อง" className="rounded-full p-2 text-zinc-200" onClick={() => {
+      <button type="button" aria-label="สลับกล้อง" className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/12 hover:text-white" onClick={() => {
         if (!context.session || context.phase !== 'active') return;
         const session = context.session;
         void getCamera().toggleFacingMode({ session, video: videoRef.current }).then(result => setFacing(result.facingMode)).catch(error => { if (!session.signal.aborted) session.reportError(error); });
-      }}><RefreshCw className="h-5 w-5" aria-hidden="true" /><span className="sr-only">{facing === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}</span></button>
+      }}><RefreshCw className="h-4 w-4" aria-hidden="true" /><span>{facing === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}</span></button>
       <button type="button" aria-pressed={muted} aria-label={muted ? 'เปิดเสียงเอฟเฟกต์' : 'ปิดเสียงเอฟเฟกต์'} className="rounded-full p-2 text-zinc-200" onClick={() => { const next = !muted; mutedRef.current = next; setMuted(next); audioRef.current?.setMuted(next); }}>{muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}</button>
     </div>
   }>{context => <Stage context={context} canvasRef={canvasRef} videoRef={videoRef} modeRef={modeRef} calibrationRef={calibrationRef} blackoutRef={blackoutRef} camera={getCamera} setFacing={setFacing} backend={visionBackend} delegate={preferredDelegate} createBlackoutSurface={createBlackoutSurface} />}</StationShell>;

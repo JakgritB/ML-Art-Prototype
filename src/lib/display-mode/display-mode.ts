@@ -77,7 +77,7 @@ export function displayModeReducer(
         pureBlackBackdrop: isProjector,
         controlsVisible: !isProjector,
         calibrationOpen: false,
-        preferredFacingMode: isProjector ? 'environment' : 'user',
+        preferredFacingMode: 'user',
         calibration: {
           ...state.calibration,
           mirror: !isProjector,

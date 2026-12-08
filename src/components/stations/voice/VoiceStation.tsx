@@ -659,12 +659,12 @@ export function VoiceStation({
       bottomBar={(ctx) =>
         ctx.phase === 'active' ? (
           <div className="flex items-center gap-2.5 rounded-full border border-white/12 bg-black/65 px-2.5 py-2 backdrop-blur-xl">
-            <button type="button" aria-label="สลับกล้อง" className="rounded-full p-2 text-zinc-200" onClick={() => {
+            <button type="button" aria-label="สลับกล้อง" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/12 hover:text-white" onClick={() => {
               const camera = previewCameraRef.current;
               const session = ctx.session;
               if (!camera || !session) return;
               void camera.toggleFacingMode({ session, video: previewVideoRef.current }).then(result => setPreviewFacing(result.facingMode)).catch(error => { if (!session.signal.aborted) session.reportError(error); });
-            }}><SwitchCamera className="h-5 w-5" aria-hidden="true" /></button>
+            }}><SwitchCamera className="h-4 w-4" aria-hidden="true" /><span>{previewFacing === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}</span></button>
             <button
               type="button"
               onClick={handleCalibrate}

@@ -591,7 +591,7 @@ export function RebelShadowStation({
         className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/12 bg-black/55 px-3 text-xs font-medium text-zinc-200 backdrop-blur-md transition hover:border-white/25 hover:bg-black/75 hover:text-white"
       >
         <SwitchCamera className="h-4 w-4" aria-hidden="true" />
-        <span className="hidden sm:inline">
+        <span>
           {facingMode === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}
         </span>
       </button>

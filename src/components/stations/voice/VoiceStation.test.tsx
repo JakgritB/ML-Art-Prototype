@@ -302,7 +302,7 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
     expect(
       screen.queryByTestId('voice-level-indicator')
     ).toBeInTheDocument();
-    expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
+    expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('user');
     expect(blackoutMock.createSegmenter).not.toHaveBeenCalled();
 
     // Open Station Settings drawer via keyboard 'H'
@@ -322,7 +322,7 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
 
     await user.click(cameraBlackoutSwitch);
     await waitFor(() => {
-      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
+      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('user');
       expect(blackoutMock.createSegmenter).toHaveBeenCalledTimes(1);
     });
     expect(cameraBlackoutSwitch).toHaveAttribute('aria-checked', 'true');
@@ -339,7 +339,7 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
     // Toggle ON again, then switch back to Camera Mode -> closes segmenter while preview camera continues
     await user.click(cameraBlackoutSwitch);
     await waitFor(() => {
-      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
+      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('user');
       expect(blackoutMock.createSegmenter).toHaveBeenCalledTimes(2);
     });
 
@@ -358,7 +358,7 @@ describe('VoiceStation — App Shell & Lifecycle Seam', () => {
       })
     );
     await waitFor(() => {
-      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('environment');
+      expect(blackoutMock.cameraOpen).toHaveBeenCalledWith('user');
       expect(blackoutMock.createSegmenter).toHaveBeenCalledTimes(3);
     });
 
