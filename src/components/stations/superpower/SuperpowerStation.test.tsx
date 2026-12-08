@@ -566,7 +566,7 @@ describe('SuperpowerStation (Station 2) — App Shell & Lifecycle Seam', () => {
 
     assertDomHasNoEmojis(container, 'SuperpowerStation active iPad Mode');
 
-    // 8. Switch to Projector Mode -> hides controls, pure #000000 backdrop, lazily loads ImageSegmenter & applies Actor Blackout Mask without raw video
+    // 8. Switch to Projector Mode -> pure #000000 backdrop, renders full unobstructed VFX by default (Actor Blackout Mask defaults OFF so hand powers stay visible)
     await user.click(screen.getByRole('button', { name: /Projector Mode/i }));
     const shell = container.querySelector('[data-station-shell="superpower"]')!;
     expect(shell).toHaveAttribute('data-display-mode', 'projector');
@@ -578,8 +578,11 @@ describe('SuperpowerStation (Station 2) — App Shell & Lifecycle Seam', () => {
     expect(
       screen.queryByRole('list', { name: /ตัวบอกท่าทางพลังพิเศษ/i })
     ).toBeInTheDocument();
+    expect(harness.visionBackend.createImageSegmenter).not.toHaveBeenCalled();
 
-    // Wait for lazy ImageSegmenter initialization (GPU -> CPU fallback)
+    // Turning optional Actor Blackout Mask ON in Station Settings lazily loads ImageSegmenter (GPU -> CPU fallback)
+    await user.keyboard('h');
+    await user.click(screen.getByRole('switch', { name: /Actor Blackout Mask/i }));
     await waitFor(() => {
       expect(harness.visionBackend.createImageSegmenter).toHaveBeenCalledTimes(2);
     });

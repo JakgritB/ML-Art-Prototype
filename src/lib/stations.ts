@@ -50,7 +50,7 @@ export const STATIONS: readonly StationDefinition[] = [
     startKind: 'camera',
     supportsCamera: true,
     supportsBlackout: true,
-    defaultBlackoutEnabled: true,
+    defaultBlackoutEnabled: false,
     accentHex: '#38bdf8',
     playHintsTh: [
       'แบมือสร้างลูกพลัง ชี้นิ้ววาดแสง กำมือชาร์จแล้วแบปล่อยคลื่นกระแทก หรือยกสองมือปล่อยสายฟ้า',
