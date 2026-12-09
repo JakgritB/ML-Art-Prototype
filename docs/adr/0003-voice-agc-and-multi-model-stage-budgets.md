@@ -1,4 +1,4 @@
-# ADR-0002: Voice Hardware AGC, Multi-Hand Budgets, and Throttled Dual-Model Stage Compositing
+# ADR-0003: Voice Hardware AGC, Multi-Hand Budgets, and Throttled Dual-Model Stage Compositing
 
 - **Status:** Accepted
 - **Date:** 2026-12-09

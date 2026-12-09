@@ -22,3 +22,6 @@ npm-debug.log*
 .vercel
 .env*
 !.env.example
+
+# Local agent scratch workspace
+.scratch/
