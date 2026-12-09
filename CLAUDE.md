@@ -11,3 +11,7 @@ Default five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-ag
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
+### Review & platform reference
+
+Judgement-call review rules live in `CODING_STANDARDS.md`; mechanical invariants run via `npm run check:invariants`; iPadOS Safari constraints live in `docs/research/ipad-safari-5-modes-feasibility.md` and `docs/adr/`.

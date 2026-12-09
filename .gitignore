@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Testing & Playwright
+coverage/
+playwright-report/
+test-results/
+
+# Local environment files
+.env*.local
+
+# OS & Debug
+.DS_Store
+*.log
+npm-debug.log*
+.vercel
+.env*
+!.env.example
+
+# Local agent scratch workspace
+.scratch/
