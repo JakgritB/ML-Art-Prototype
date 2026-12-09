@@ -11,6 +11,14 @@ import type {
 export const DEFAULT_CAMERA_WIDTH = 640;
 export const DEFAULT_CAMERA_HEIGHT = 480;
 
+/**
+ * WebKit-safe hidden `<video>` utility classes for iPadOS Safari.
+ * Keeping the video inside the viewport with non-zero opacity behind the stage
+ * prevents Safari from culling/freezing hardware video decoding in Projector Mode.
+ */
+export const HIDDEN_CAMERA_VIDEO_CLASS =
+  'pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]';
+
 export interface MediaDevicesLike {
   getUserMedia(constraints: MediaStreamConstraints): Promise<MediaStreamLike>;
 }

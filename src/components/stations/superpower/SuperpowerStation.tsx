@@ -11,7 +11,7 @@ import { createSuperpowerRenderer, type GlowSpriteFactory } from '@/lib/superpow
 import { createSuperpowerSfx, type SuperpowerSfxController, type SuperpowerAudioContextLike } from '@/lib/superpower/sfx';
 import { computeCoverDrawRect, createAdaptivePerformanceGuard, createSuperpowerVfxEngine } from '@/lib/superpower/vfx-engine';
 import { createActorBlackoutPipeline, shouldApplyActorBlackoutMask, type ActorBlackoutPipeline, type MaskCanvasSurface } from '@/lib/vision/actor-blackout-mask';
-import { createCameraController, getCameraDefaultsForDisplayMode, type CameraController, type MediaDevicesLike } from '@/lib/vision/camera';
+import { createCameraController, getCameraDefaultsForDisplayMode, HIDDEN_CAMERA_VIDEO_CLASS, type CameraController, type MediaDevicesLike } from '@/lib/vision/camera';
 import { createHandLandmarker, createImageSegmenter, createMonotonicTimestamp, type HandLandmarkerLike, type ManagedVisionTask, type VisionDelegate, type VisionRuntimeBackend } from '@/lib/vision/mediapipe';
 import { GesturePoseIcon, SUPERPOWER_GESTURE_INDICATORS } from './GesturePoseIcons';
 
@@ -86,7 +86,7 @@ function Stage({ context, canvasRef, videoRef, modeRef, calibrationRef, blackout
 
   return <div className="relative h-full w-full bg-black">
     <canvas ref={canvasRef} data-testid="superpower-stage-canvas" className="block h-full w-full" />
-    <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]" />
+    <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className={HIDDEN_CAMERA_VIDEO_CLASS} />
   </div>;
 }
 

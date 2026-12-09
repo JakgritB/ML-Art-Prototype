@@ -353,5 +353,23 @@ describe('Superpower Gesture Classifier — Hardware Sensor Seam', () => {
     expect(mixedResult.arcPairs).toHaveLength(1);
     expect(mixedResult.activeHands.filter((h) => h.pose === 'open-palm' && !h.inArc)).toHaveLength(1);
     expect(mixedResult.activeHands.filter((h) => h.pose === 'index-point')).toHaveLength(1);
+
+    // Debounced classifier requires 150ms per hand before adding a second arc pair,
+    // and supports independent per-hand fist-burst while another hand stays open.
+    const classifier = createGestureClassifier();
+    const pair1 = [
+      openPalmHand({ centerX: 0.15, centerY: 0.5 }),
+      openPalmHand({ centerX: 0.32, centerY: 0.5 }),
+    ];
+    classifier.update(pair1, 0);
+    const firstArc = classifier.update(pair1, 160);
+    expect(firstArc.arcPairs).toHaveLength(1);
+
+    // Second performer appears for 1 frame (< 150ms) -> second arc pair must NOT flash yet
+    const flashSecond = classifier.update(fourOpenPalms, 200);
+    expect(flashSecond.arcPairs).toHaveLength(1);
+    // After holding >= 150ms, both arc pairs are active
+    const confirmedTwoArcs = classifier.update(fourOpenPalms, 360);
+    expect(confirmedTwoArcs.arcPairs).toHaveLength(2);
   });
 });

@@ -45,6 +45,7 @@ import {
 import { getStationById } from '@/lib/stations';
 import {
   createCameraController,
+  HIDDEN_CAMERA_VIDEO_CLASS,
   type CameraController,
   type MediaDevicesLike,
 } from '@/lib/vision/camera';
@@ -933,7 +934,7 @@ function RebelShadowStage({
         playsInline
         muted
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]"
+        className={HIDDEN_CAMERA_VIDEO_CLASS}
       />
       <canvas
         ref={(node) => {

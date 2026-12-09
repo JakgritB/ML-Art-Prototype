@@ -86,6 +86,7 @@ export interface SuperpowerVfxState {
   readonly orb: EnergyOrbState;
   readonly charge: FistChargeState;
   readonly trail: readonly TrailNode[];
+  readonly extraTrails?: readonly (readonly TrailNode[])[];
   readonly shockwaves: readonly ShockwaveRing[];
   readonly lightningBolts: readonly LightningBolt[];
   readonly arcEndpoints?: readonly Point2D[];
@@ -320,8 +321,9 @@ export function createSuperpowerVfxEngine(
   let lightningBolts: LightningBolt[] = [];
   let targetArcPairs: { first: Point2D; second: Point2D }[] = [];
   let extraOrbs: Point2D[] = [];
-  let extraIndexTips: Point2D[] = [];
+  let extraIndexTips: { id: number; tip: Point2D }[] = [];
   let extraFistPalms: Point2D[] = [];
+  const extraTrails = new Map<number, TrailNode[]>();
 
   const generateBoltPoints = (
     start: Point2D,
@@ -491,13 +493,15 @@ export function createSuperpowerVfxEngine(
       }));
 
       const nextExtraOrbs: Point2D[] = [];
-      const nextExtraIndexTips: Point2D[] = [];
+      const nextExtraIndexTips: { id: number; tip: Point2D }[] = [];
       const nextExtraFistPalms: Point2D[] = [];
       let skippedPrimaryOrb = false;
       let skippedPrimaryIndex = false;
       let skippedPrimaryFist = false;
 
+      let handIdx = 0;
       for (const hand of frame.activeHands ?? []) {
+        const slotId = hand.id ?? 1000 + handIdx++;
         if (hand.pose === 'open-palm' && !hand.inArc) {
           if (frame.activeGesture === 'open-palm' && !skippedPrimaryOrb) {
             skippedPrimaryOrb = true;
@@ -511,9 +515,10 @@ export function createSuperpowerVfxEngine(
             skippedPrimaryIndex = true;
             continue;
           }
-          nextExtraIndexTips.push(
-            projectNormalizedPoint(hand.indexTip, viewport.drawRect, viewport.mirror)
-          );
+          nextExtraIndexTips.push({
+            id: slotId,
+            tip: projectNormalizedPoint(hand.indexTip, viewport.drawRect, viewport.mirror),
+          });
         } else if (hand.pose === 'fist-charge') {
           if (frame.activeGesture === 'fist-charge' && !skippedPrimaryFist) {
             skippedPrimaryFist = true;
@@ -528,7 +533,22 @@ export function createSuperpowerVfxEngine(
       extraIndexTips = nextExtraIndexTips;
       extraFistPalms = nextExtraFistPalms;
 
-      if (frame.burstTriggered) {
+      const burstEvents = frame.events.filter((e) => e.type === 'fist-burst');
+      if (burstEvents.length > 0) {
+        for (const ev of burstEvents) {
+          const origin = projectNormalizedPoint(
+            ev.origin,
+            viewport.drawRect,
+            viewport.mirror
+          );
+          spawnShockwaveBurst(
+            origin,
+            ev.chargeLevel,
+            viewport.width,
+            viewport.height
+          );
+        }
+      } else if (frame.burstTriggered) {
         const origin = frame.burstOrigin
           ? projectNormalizedPoint(frame.burstOrigin, viewport.drawRect, viewport.mirror)
           : smoothPrimaryPalm ?? { x: viewport.width * 0.5, y: viewport.height * 0.5 };
@@ -744,20 +764,55 @@ export function createSuperpowerVfxEngine(
           kind: 'orb-spark',
         });
       }
-      if (extraIndexTips.length > 0 && random() < dtSec * 18) {
-        const tip = extraIndexTips[Math.floor(random() * extraIndexTips.length)];
-        const angle = random() * Math.PI * 2;
-        pushParticle({
-          x: tip.x,
-          y: tip.y,
-          vx: Math.cos(angle) * 45,
-          vy: Math.sin(angle) * 45 - 8,
-          size: 8 + random() * 10,
-          ageMs: 0,
-          maxAgeMs: 280,
-          palette: 'violet',
-          kind: 'trail-spark',
-        });
+      if (extraIndexTips.length > 0) {
+        for (const item of extraIndexTips) {
+          const list = extraTrails.get(item.id) ?? [];
+          const last = list[list.length - 1];
+          const dist = last
+            ? Math.hypot(item.tip.x - last.x, item.tip.y - last.y)
+            : Infinity;
+          if (dist >= TRAIL_MIN_SEGMENT_PX || list.length === 0) {
+            list.push({
+              x: item.tip.x,
+              y: item.tip.y,
+              ageMs: 0,
+              maxAgeMs: TRAIL_MAX_AGE_MS,
+              width: Math.max(5, minDim * 0.016),
+            });
+            extraTrails.set(item.id, list);
+          }
+        }
+        if (random() < dtSec * 18) {
+          const chosen = extraIndexTips[Math.floor(random() * extraIndexTips.length)].tip;
+          const angle = random() * Math.PI * 2;
+          pushParticle({
+            x: chosen.x,
+            y: chosen.y,
+            vx: Math.cos(angle) * 45,
+            vy: Math.sin(angle) * 45 - 8,
+            size: 8 + random() * 10,
+            ageMs: 0,
+            maxAgeMs: 280,
+            palette: 'violet',
+            kind: 'trail-spark',
+          });
+        }
+      }
+
+      // Age & prune extra per-hand trails
+      for (const [id, nodes] of extraTrails.entries()) {
+        const nextNodes: TrailNode[] = [];
+        for (const node of nodes) {
+          node.ageMs += clampedDtMs;
+          if (node.ageMs < node.maxAgeMs) {
+            nextNodes.push(node);
+          }
+        }
+        if (nextNodes.length > 0) {
+          extraTrails.set(id, nextNodes);
+        } else {
+          extraTrails.delete(id);
+        }
       }
 
       // Age & prune trail nodes
@@ -826,6 +881,7 @@ export function createSuperpowerVfxEngine(
           rotation: chargeRotation,
         },
         trail,
+        extraTrails: Array.from(extraTrails.values()),
         shockwaves,
         lightningBolts,
         arcEndpoints:
@@ -833,7 +889,7 @@ export function createSuperpowerVfxEngine(
             ? targetArcPairs.flatMap((pair) => [pair.first, pair.second])
             : [],
         extraOrbs,
-        extraIndexTips,
+        extraIndexTips: extraIndexTips.map((item) => item.tip),
         extraFistPalms,
         particles,
         screenFlash,
@@ -870,6 +926,7 @@ export function createSuperpowerVfxEngine(
       extraOrbs = [];
       extraIndexTips = [];
       extraFistPalms = [];
+      extraTrails.clear();
     },
   };
 }

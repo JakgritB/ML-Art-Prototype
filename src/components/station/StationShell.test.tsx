@@ -146,7 +146,7 @@ describe('StationShell — App Shell & Lifecycle Seam', () => {
       <StationShell
         station={getStationById('avatar')}
         coordinator={coordinator}
-        projectorCalibrationExtras={
+        settingsExtras={
           <div data-testid="avatar-calibration-extra">X-Offset</div>
         }
       >

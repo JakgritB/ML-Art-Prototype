@@ -46,6 +46,7 @@ import {
 import {
   createCameraController,
   getCameraDefaultsForDisplayMode,
+  HIDDEN_CAMERA_VIDEO_CLASS,
   toggleFacingMode,
   type CameraController,
   type MediaDevicesLike,
@@ -305,7 +306,7 @@ function AvatarStageRuntime({
         className={
           showPip
             ? 'pointer-events-none absolute inset-0 overflow-hidden bg-black'
-            : 'pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 overflow-hidden opacity-[0.001]'
+            : `${HIDDEN_CAMERA_VIDEO_CLASS} overflow-hidden`
         }
       >
         <div className={showPip ? 'relative h-full w-full' : 'h-px w-px'}>
@@ -667,7 +668,7 @@ export function AvatarStation({
             className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/10 hover:text-white"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">
+            <span>
               {facingMode === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}
             </span>
           </button>

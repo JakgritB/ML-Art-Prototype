@@ -50,7 +50,7 @@ import {
   shouldApplyActorBlackoutMask,
   type ActorBlackoutCompositor,
 } from '@/lib/vision/actor-blackout-mask';
-import { createCameraController, type CameraController } from '@/lib/vision/camera';
+import { createCameraController, HIDDEN_CAMERA_VIDEO_CLASS, type CameraController } from '@/lib/vision/camera';
 import {
   createImageSegmenter,
   createMonotonicTimestamp,
@@ -297,12 +297,14 @@ export function ZombieVoteHost({
     let lastSegmentVideoTime = -1;
     let lastSegmentInference = 0;
     let hasCachedCutout = false;
+    let hasCachedBlackout = false;
     let lastStream = camera.getStream();
     let lastMirror: boolean | null = null;
 
-    // Reusable offscreen surfaces for live performer cutout over virtual stage backdrop
+    // Reusable offscreen surfaces for live performer cutout & cached Projector blackout layer
     let cutoutCanvas: HTMLCanvasElement | null = null;
     let maskCanvas: HTMLCanvasElement | null = null;
+    let blackoutLayerCanvas: HTMLCanvasElement | null = null;
     let maskImageData: ImageData | null = null;
 
     const drawRawVideo = (
@@ -428,6 +430,7 @@ export function ZombieVoteHost({
               lastVideoTime = -1;
               lastSegmentVideoTime = -1;
               hasCachedCutout = false;
+              hasCachedBlackout = false;
             }
             const video = videoRef.current;
             const cameraReady = Boolean(video && video.readyState >= 2 && video.videoWidth > 0);
@@ -516,7 +519,7 @@ export function ZombieVoteHost({
                 renderer.render(ctx, width, height, state, 'ipad', timeSec, false);
               }
             } else {
-              // Projector Mode: animated stage scenery + eye-level zombies + Actor Blackout Mask
+              // Projector Mode: animated stage scenery + eye-level zombies + cached Actor Blackout Mask (zero strobing)
               renderer.renderBackdrop(ctx, width, height, state, 'projector', timeSec);
               renderer.renderForeground(ctx, width, height, state, 'projector', timeSec, false);
               const calibration = calibrationRef.current;
@@ -525,27 +528,67 @@ export function ZombieVoteHost({
                 video &&
                 shouldApplyActorBlackoutMask('projector', calibration) &&
                 activeSegmenter &&
-                blackoutCompositorRef.current &&
-                video.currentTime !== lastSegmentVideoTime &&
-                timestampMs - lastSegmentInference >= 66
+                blackoutCompositorRef.current
               ) {
-                lastSegmentVideoTime = video.currentTime;
-                lastSegmentInference = timestampMs;
-                runSegmenterFrameSafely(
-                  activeSegmenter,
-                  video,
-                  nextSegmentTimestamp(timestampMs),
-                  (mask) => {
-                    if (!mask) return;
-                    blackoutCompositorRef.current?.composite(ctx, mask, {
-                      displayMode: 'projector',
-                      calibration,
-                      targetWidth: width,
-                      targetHeight: height,
-                      drawRect: rect,
-                    });
+                const shouldRefreshBlackout =
+                  !hasCachedBlackout ||
+                  (video.currentTime !== lastSegmentVideoTime &&
+                    timestampMs - lastSegmentInference >= 66);
+                if (shouldRefreshBlackout && typeof document !== 'undefined') {
+                  lastSegmentVideoTime = video.currentTime;
+                  lastSegmentInference = timestampMs;
+                  if (!blackoutLayerCanvas) {
+                    blackoutLayerCanvas = document.createElement('canvas');
+                    blackoutLayerCanvas.width = 256;
+                    blackoutLayerCanvas.height = 144;
                   }
-                );
+                  const bCtx = blackoutLayerCanvas.getContext('2d');
+                  if (bCtx) {
+                    const bw = blackoutLayerCanvas.width;
+                    const bh = blackoutLayerCanvas.height;
+                    const scaleX = bw / Math.max(1, width);
+                    const scaleY = bh / Math.max(1, height);
+                    const scaledRect = {
+                      x: Math.round(rect.x * scaleX),
+                      y: Math.round(rect.y * scaleY),
+                      width: Math.max(1, Math.round(rect.width * scaleX)),
+                      height: Math.max(1, Math.round(rect.height * scaleY)),
+                    };
+                    const scaledPadding = Math.round(
+                      calibration.blackoutPaddingPx * (bw / Math.max(bw, width / dpr))
+                    );
+                    runSegmenterFrameSafely(
+                      activeSegmenter,
+                      video,
+                      nextSegmentTimestamp(timestampMs),
+                      (mask) => {
+                        if (!mask) return;
+                        bCtx.clearRect(0, 0, bw, bh);
+                        const applied = blackoutCompositorRef.current?.composite(bCtx, mask, {
+                          displayMode: 'projector',
+                          calibration: {
+                            ...calibration,
+                            blackoutPaddingPx: scaledPadding,
+                          },
+                          targetWidth: bw,
+                          targetHeight: bh,
+                          drawRect: scaledRect,
+                        });
+                        if (applied) {
+                          hasCachedBlackout = true;
+                        }
+                      }
+                    );
+                  }
+                }
+
+                if (hasCachedBlackout && blackoutLayerCanvas && blackoutLayerCanvas.width > 0) {
+                  ctx.save();
+                  ctx.globalCompositeOperation = 'source-over';
+                  ctx.globalAlpha = 1;
+                  ctx.drawImage(blackoutLayerCanvas, 0, 0, width, height);
+                  ctx.restore();
+                }
               }
             }
           }
@@ -570,6 +613,12 @@ export function ZombieVoteHost({
         maskCanvas.height = 0;
         maskCanvas = null;
       }
+      if (blackoutLayerCanvas) {
+        blackoutLayerCanvas.width = 0;
+        blackoutLayerCanvas.height = 0;
+        blackoutLayerCanvas = null;
+      }
+      hasCachedBlackout = false;
       maskImageData = null;
     });
   }, []);
@@ -806,11 +855,6 @@ function HostStageSurface({
     };
   }, [needsSegmenter, context.session, segmenterRef, blackoutCompositorRef]);
 
-  const previousMode = useRef(context.displayMode);
-  useEffect(() => {
-    previousMode.current = context.displayMode;
-  }, [context.displayMode]);
-
   const isRunning = context.phase === 'active' && gameState !== null;
   const activeWindow = gameState?.activeWindow ?? null;
   const endingMeta = gameState?.ending ? ENDING_METADATA[gameState.ending] : null;
@@ -818,7 +862,7 @@ function HostStageSurface({
 
   return (
     <div className="relative h-full w-full">
-      <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]" />
+      <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className={HIDDEN_CAMERA_VIDEO_CLASS} />
       <canvas
         ref={(node) => {
           canvasRef.current = node;

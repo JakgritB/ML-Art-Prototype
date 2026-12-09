@@ -288,11 +288,13 @@ export function createSuperpowerRenderer(
         drawSpriteCentered(ctx, sprites.white, palm.x, palm.y, radius * 1.5, 0.9);
       }
 
-      // 2c. Neon Light Trail (index-point)
-      if (state.trail.length >= 2) {
-        for (let i = 1; i < state.trail.length; i += 1) {
-          const prev = state.trail[i - 1];
-          const curr = state.trail[i];
+      // 2c. Neon Light Trails (index-point — primary + concurrent multi-hand trails)
+      const allTrails = [state.trail, ...(state.extraTrails ?? [])];
+      for (const nodes of allTrails) {
+        if (nodes.length < 2) continue;
+        for (let i = 1; i < nodes.length; i += 1) {
+          const prev = nodes[i - 1];
+          const curr = nodes[i];
           const life = Math.max(0, 1 - curr.ageMs / curr.maxAgeMs);
           if (life <= 0.01) continue;
 

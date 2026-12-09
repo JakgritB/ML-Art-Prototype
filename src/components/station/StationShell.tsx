@@ -70,7 +70,6 @@ export interface StationShellProps {
   topBarExtras?: StationSlot;
   bottomBar?: StationSlot;
   settingsExtras?: StationSlot;
-  projectorCalibrationExtras?: StationSlot;
   demoFallbackAction?: DemoFallbackAction;
   children: StationSlot;
 }
@@ -89,7 +88,6 @@ export function StationShell({
   topBarExtras,
   bottomBar,
   settingsExtras,
-  projectorCalibrationExtras,
   demoFallbackAction,
   children,
 }: StationShellProps) {
@@ -199,10 +197,7 @@ export function StationShell({
 
   const renderedTopExtras = renderSlot(topBarExtras, renderContext);
   const renderedBottomBar = renderSlot(bottomBar, renderContext);
-  const renderedSettingsExtras = renderSlot(
-    settingsExtras ?? projectorCalibrationExtras,
-    renderContext
-  );
+  const renderedSettingsExtras = renderSlot(settingsExtras, renderContext);
 
   return (
     <div

@@ -12,6 +12,7 @@ const cameraStop = vi.hoisted(() => vi.fn());
 const poseClose = vi.hoisted(() => vi.fn());
 const segmenterClose = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/vision/camera', () => ({
+  HIDDEN_CAMERA_VIDEO_CLASS: 'pointer-events-none fixed top-0 left-0 -z-10 h-2 w-2 opacity-[0.001]',
   createCameraController: () => ({
     open: async () => ({}),
     switchFacingMode: async () => ({}),
