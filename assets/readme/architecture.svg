@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="390" viewBox="0 0 1200 390"
+     role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">Single-Station Lifecycle and Runtime Architecture</title>
+  <desc id="arch-desc">Three-stage runtime flow of Puppydoo Puppa: Hardware and audience inputs feed a single lazily loaded Station engine running MediaPipe or Web Audio into Canvas 2D, with strict teardown on exit, outputting to Camera Mode or Projector Mode.</desc>
+
+  <!-- Self-contained obsidian canvas -->
+  <rect width="1200" height="390" rx="24" fill="#08090d"/>
+  <rect x="1" y="1" width="1198" height="388" rx="23" fill="none" stroke="#232736" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <g transform="translate(48 32)">
+    <circle cx="8" cy="18" r="5.5" fill="#10b981"/>
+    <text x="26" y="25" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="26" font-weight="700" letter-spacing="-0.4">Single-Station Lifecycle — Built for iPadOS Safari Stability</text>
+  </g>
+
+  <!-- COLUMN 1: INPUTS -->
+  <g id="col-inputs" transform="translate(44 86)">
+    <text x="0" y="20" fill="#a1a1aa"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+          font-size="16" font-weight="600" letter-spacing="1.2">1. LIVE INPUTS</text>
+
+    <!-- Input 1: Camera -->
+    <rect x="0" y="34" width="296" height="72" rx="14" fill="#11131b" stroke="#262b3d" stroke-width="1.4"/>
+    <circle cx="24" cy="60" r="5" fill="#38bdf8"/>
+    <text x="40" y="66" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="700">Camera Stream</text>
+    <text x="40" y="92" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Front / rear toggle</text>
+
+    <!-- Input 2: Mic -->
+    <rect x="0" y="120" width="296" height="72" rx="14" fill="#11131b" stroke="#262b3d" stroke-width="1.4"/>
+    <circle cx="24" cy="146" r="5" fill="#a855f7"/>
+    <text x="40" y="152" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="700">Web Audio Mic</text>
+    <text x="40" y="178" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">AGC + no speaker route</text>
+
+    <!-- Input 3: Audience QR -->
+    <rect x="0" y="206" width="296" height="72" rx="14" fill="#11131b" stroke="#262b3d" stroke-width="1.4"/>
+    <circle cx="24" cy="232" r="5" fill="#ef4444"/>
+    <text x="40" y="238" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="700">Voter Phones (QR)</text>
+    <text x="40" y="264" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Supabase / Offline sim</text>
+  </g>
+
+  <!-- Connectors: Inputs -> Engine -->
+  <g stroke="#3f475e" stroke-width="2" fill="none">
+    <path d="M340 156 H392"/>
+    <path d="M340 242 H392"/>
+    <path d="M340 328 H392"/>
+  </g>
+  <polygon points="402,156 388,149 388,163" fill="#38bdf8"/>
+  <polygon points="402,242 388,235 388,249" fill="#a855f7"/>
+  <polygon points="402,328 388,321 388,335" fill="#ef4444"/>
+
+  <!-- COLUMN 2: ACTIVE STATION ENGINE -->
+  <g id="col-engine" transform="translate(404 86)">
+    <text x="0" y="20" fill="#a1a1aa"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+          font-size="16" font-weight="600" letter-spacing="1.2">2. ACTIVE STATION (LAZY LOADED)</text>
+
+    <rect x="0" y="34" width="424" height="244" rx="16" fill="#11131b" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.6"/>
+
+    <!-- Sub-layer A: On-device ML & Signal Analysis -->
+    <rect x="16" y="54" width="392" height="62" rx="12" fill="#08090d" stroke="#262b3d" stroke-width="1.2"/>
+    <text x="32" y="82" fill="#e0f2fe"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="20" font-weight="700">MediaPipe Tasks + Signal Analyzer</text>
+    <text x="32" y="106" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Hand / Pose / Selfie Segmenter (throttled)</text>
+
+    <!-- Sub-layer B: Canvas 2D Loop -->
+    <rect x="16" y="128" width="392" height="62" rx="12" fill="#08090d" stroke="#262b3d" stroke-width="1.2"/>
+    <text x="32" y="156" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="20" font-weight="700">Canvas 2D Stage Loop (60 FPS)</text>
+    <text x="32" y="180" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Cached offscreen masks + zero 3D WebGL</text>
+
+    <!-- Sub-layer C: Strict Teardown -->
+    <rect x="16" y="202" width="392" height="58" rx="12" fill="#10b981" fill-opacity="0.1" stroke="#10b981" stroke-opacity="0.45" stroke-width="1.2"/>
+    <text x="32" y="229" fill="#a7f3d0"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="19" font-weight="700">Strict Exit Teardown</text>
+    <text x="32" y="250" fill="#d1fae5"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+          font-size="15.5" letter-spacing="-0.2">track.stop() · task.close() · mask.close()</text>
+  </g>
+
+  <!-- Connectors: Engine -> Outputs -->
+  <g stroke="#3f475e" stroke-width="2" fill="none">
+    <path d="M828 190 H878"/>
+    <path d="M828 294 H878"/>
+  </g>
+  <polygon points="888,190 874,183 874,197" fill="#38bdf8"/>
+  <polygon points="888,294 874,287 874,301" fill="#f59e0b"/>
+
+  <!-- COLUMN 3: DISPLAY OUTPUTS -->
+  <g id="col-outputs" transform="translate(890 86)">
+    <text x="0" y="20" fill="#a1a1aa"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+          font-size="16" font-weight="600" letter-spacing="1.2">3. STAGE OUTPUTS</text>
+
+    <!-- Output 1: Camera Mode -->
+    <rect x="0" y="34" width="266" height="114" rx="14" fill="#11131b" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="1.4"/>
+    <circle cx="24" cy="64" r="5" fill="#38bdf8"/>
+    <text x="40" y="70" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="700">Camera Mode</text>
+    <text x="24" y="102" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Handheld iPad &amp; laptop</text>
+    <text x="24" y="128" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">with live camera &amp; UI</text>
+
+    <!-- Output 2: Projector Mode -->
+    <rect x="0" y="164" width="266" height="114" rx="14" fill="#000000" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="24" cy="194" r="5" fill="#f59e0b"/>
+    <text x="40" y="200" fill="#fef3c7"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="700">Projector Mode</text>
+    <text x="24" y="232" fill="#d4d4d8"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Pure #000000 canvas +</text>
+    <text x="24" y="258" fill="#d4d4d8"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="18">Actor Blackout Mask</text>
+  </g>
+</svg>

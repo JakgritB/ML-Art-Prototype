@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="390" viewBox="0 0 1200 390"
+     role="img" aria-labelledby="modes-title modes-desc">
+  <title id="modes-title">Camera Mode vs Projector Mode in Puppydoo Puppa</title>
+  <desc id="modes-desc">Side-by-side diagram comparing Camera Mode (live camera feed with visible touch controls for handheld rehearsal) against Projector Mode (pure #000000 black stage canvas, auto-hiding controls, and Actor Blackout Mask covering the live performer).</desc>
+
+  <defs>
+    <radialGradient id="cam-room" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#1e2436" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#11131b" stop-opacity="1"/>
+    </radialGradient>
+    <radialGradient id="vfx-sky" cx="50%" cy="45%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="proj-aurora" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#a855f7" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.35"/>
+    </linearGradient>
+    <clipPath id="left-screen"><rect x="44" y="88" width="484" height="256" rx="16"/></clipPath>
+    <clipPath id="right-screen"><rect x="672" y="88" width="484" height="256" rx="16"/></clipPath>
+  </defs>
+
+  <!-- Self-contained obsidian board -->
+  <rect width="1200" height="390" rx="24" fill="#08090d"/>
+  <rect x="1" y="1" width="1198" height="388" rx="23" fill="none" stroke="#232736" stroke-width="1.5"/>
+
+  <!-- Section Title -->
+  <g transform="translate(48 32)">
+    <circle cx="8" cy="18" r="5.5" fill="#f59e0b"/>
+    <text x="26" y="25" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="26" font-weight="700" letter-spacing="-0.4">Dual Display Modes — Handheld Rehearsal to Live Stage</text>
+  </g>
+
+  <!-- LEFT PANEL: CAMERA MODE -->
+  <g id="camera-mode-panel">
+    <rect x="44" y="88" width="484" height="256" rx="16" fill="url(#cam-room)"/>
+    <g clip-path="url(#left-screen)">
+      <!-- Subtle camera sensor grid -->
+      <path d="M205 88 V344 M367 88 V344 M44 174 H528 M44 260 H528"
+            stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+      <!-- Live VFX behind performer -->
+      <circle cx="286" cy="206" r="88" fill="url(#vfx-sky)"/>
+      <path d="M54 202 C136 154, 212 246, 286 196 C362 146, 444 234, 518 182"
+            fill="none" stroke="url(#proj-aurora)" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Visible live performer (camera feed) -->
+      <circle cx="286" cy="156" r="18" fill="#cbd5e1"/>
+      <path d="M256 266 L265 190 C267 181 275 177 286 177 C297 177 305 181 307 190 L316 266 Z"
+            fill="#94a3b8"/>
+      <!-- Glowing orb held in palm -->
+      <circle cx="348" cy="186" r="20" fill="#38bdf8" fill-opacity="0.28"/>
+      <circle cx="348" cy="186" r="10" fill="#bae6fd"/>
+
+      <!-- Top camera badge -->
+      <rect x="64" y="106" width="174" height="32" rx="16" fill="#08090d" fill-opacity="0.86" stroke="#334155" stroke-width="1.2"/>
+      <circle cx="82" cy="122" r="4.5" fill="#38bdf8"/>
+      <text x="96" y="128" fill="#e2e8f0"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            font-size="16" font-weight="600">CAMERA MODE</text>
+
+      <!-- Bottom visible touch toolbar -->
+      <rect x="86" y="294" width="400" height="36" rx="18" fill="#08090d" fill-opacity="0.88" stroke="#334155" stroke-width="1.2"/>
+      <text x="158" y="318" text-anchor="middle" fill="#cbd5e1"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="17" font-weight="600">Quick Guide</text>
+      <text x="286" y="318" text-anchor="middle" fill="#38bdf8"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="17" font-weight="600">Camera Flip</text>
+      <text x="414" y="318" text-anchor="middle" fill="#cbd5e1"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="17" font-weight="600">Settings</text>
+    </g>
+    <rect x="44" y="88" width="484" height="256" rx="16" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+
+  <!-- CENTER TRANSFORM CONNECTOR -->
+  <g id="mode-switch">
+    <line x1="542" y1="216" x2="646" y2="216" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <polygon points="658,216 642,207 642,225" fill="#38bdf8"/>
+    <rect x="540" y="164" width="120" height="34" rx="17" fill="#11131b" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.3"/>
+    <text x="600" y="187" text-anchor="middle" fill="#e0f2fe"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="17" font-weight="600">1-Tap / H</text>
+    <text x="600" y="252" text-anchor="middle" fill="#a1a1aa"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="17">Switch mode</text>
+  </g>
+
+  <!-- RIGHT PANEL: PROJECTOR MODE -->
+  <g id="projector-mode-panel">
+    <rect x="672" y="88" width="484" height="256" rx="16" fill="#000000"/>
+    <g clip-path="url(#right-screen)">
+      <!-- Pure black backdrop with ONLY intended stage visuals -->
+      <circle cx="914" cy="206" r="96" fill="url(#vfx-sky)"/>
+      <path d="M682 202 C764 154, 840 246, 914 196 C990 146, 1072 234, 1146 182"
+            fill="none" stroke="url(#proj-aurora)" stroke-width="3.6" stroke-linecap="round"/>
+
+      <!-- Glowing orb unobstructed -->
+      <circle cx="976" cy="186" r="24" fill="#38bdf8" fill-opacity="0.32"/>
+      <circle cx="976" cy="186" r="12" fill="#e0f2fe"/>
+
+      <!-- Actor Blackout Mask covering real performer in pure #000000 -->
+      <circle cx="914" cy="156" r="19" fill="#000000" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.8" stroke-dasharray="5 4"/>
+      <path d="M882 266 L892 190 C894 180 902 175 914 175 C926 175 934 180 936 190 L946 266 Z"
+            fill="#000000" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.8" stroke-dasharray="5 4"/>
+
+      <!-- Top projector cue badge -->
+      <rect x="692" y="106" width="212" height="32" rx="16" fill="#11131b" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.2"/>
+      <circle cx="710" cy="122" r="4.5" fill="#f59e0b"/>
+      <text x="724" y="128" fill="#fef3c7"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            font-size="16" font-weight="600">PROJECTOR #000000</text>
+
+      <!-- Callout for Actor Blackout Mask -->
+      <line x1="888" y1="230" x2="834" y2="280" stroke="#fbbf24" stroke-width="1.5"/>
+      <circle cx="888" cy="230" r="3.5" fill="#fbbf24"/>
+      <rect x="692" y="280" width="246" height="44" rx="12" fill="#11131b" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.2"/>
+      <text x="815" y="308" text-anchor="middle" fill="#fef3c7"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="18" font-weight="600">Actor Blackout Mask</text>
+
+      <!-- Auto-hide controls note -->
+      <rect x="954" y="280" width="182" height="44" rx="12" fill="#11131b" stroke="#262b3d" stroke-width="1.2"/>
+      <text x="1045" y="308" text-anchor="middle" fill="#a1a1aa"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="18" font-weight="600">Auto-Hide UI</text>
+    </g>
+    <rect x="672" y="88" width="484" height="256" rx="16" fill="none" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.6"/>
+  </g>
+
+  <!-- Footer caption row -->
+  <text x="286" y="372" text-anchor="middle" fill="#a1a1aa"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="18">Live camera + touch controls for students on iPad</text>
+  <text x="914" y="372" text-anchor="middle" fill="#d4d4d8"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="18">Pure black output keeps projected light off the live actor</text>
+</svg>

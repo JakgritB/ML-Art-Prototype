@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="400" viewBox="0 0 1200 400"
+     role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Puppydoo Puppa — Interactive Stage Technology Prototype</title>
+  <desc id="hero-desc">Hero visual for Puppydoo Puppa showing five real-time performing arts Stations, Camera and Projector Modes, and a live stage projection diagram with an Actor Blackout Mask silhouette surrounded by gesture, voice, shadow, and avatar visuals.</desc>
+
+  <defs>
+    <radialGradient id="studio-ambient" cx="28%" cy="0%" r="72%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#08090d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="stage-glow" cx="50%" cy="48%" r="54%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="48%" stop-color="#a855f7" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam-left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="beam-right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="voice-ribbon" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.15"/>
+      <stop offset="35%" stop-color="#a855f7" stop-opacity="0.9"/>
+      <stop offset="70%" stop-color="#ec4899" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.2"/>
+    </linearGradient>
+    <linearGradient id="rim-amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <clipPath id="stage-clip">
+      <rect x="676" y="42" width="472" height="316" rx="18"/>
+    </clipPath>
+  </defs>
+
+  <!-- Self-contained obsidian stage canvas -->
+  <rect width="1200" height="400" rx="24" fill="#08090d"/>
+  <rect width="1200" height="400" rx="24" fill="url(#studio-ambient)"/>
+  <rect x="1" y="1" width="1198" height="398" rx="23" fill="none" stroke="#232736" stroke-width="1.5"/>
+
+  <!-- Left column: Identity & plain-language value -->
+  <g id="title-block" transform="translate(56 48)">
+    <!-- Cue pill -->
+    <g id="cue-badge">
+      <rect x="0" y="0" width="332" height="34" rx="17" fill="#11131b" stroke="#252a3a" stroke-width="1.2"/>
+      <circle cx="20" cy="17" r="5" fill="#38bdf8"/>
+      <circle cx="20" cy="17" r="9" fill="#38bdf8" fill-opacity="0.22"/>
+      <text x="38" y="23" fill="#cbd5e1"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            font-size="16" font-weight="600" letter-spacing="1.2">INTERACTIVE STAGE PROTOTYPE</text>
+    </g>
+
+    <!-- Project Title -->
+    <text x="0" y="110" fill="#ffffff"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="60" font-weight="700" letter-spacing="-1.2">Puppydoo Puppa</text>
+
+    <!-- Plain-language value proposition -->
+    <text x="0" y="158" fill="#d4d4d8"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="22" font-weight="400">Five real-time performing arts Stations in the browser —</text>
+    <text x="0" y="188" fill="#d4d4d8"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          font-size="22" font-weight="400">from handheld iPad exploration to live stage projection.</text>
+
+    <!-- Five-Station Spectrum Bar -->
+    <g id="station-spectrum" transform="translate(0 222)">
+      <rect x="0" y="0" width="98" height="6" rx="3" fill="#ef4444"/>
+      <rect x="108" y="0" width="98" height="6" rx="3" fill="#38bdf8"/>
+      <rect x="216" y="0" width="98" height="6" rx="3" fill="#a855f7"/>
+      <rect x="324" y="0" width="98" height="6" rx="3" fill="#f59e0b"/>
+      <rect x="432" y="0" width="98" height="6" rx="3" fill="#10b981"/>
+    </g>
+
+    <!-- Factual stack & capability chips -->
+    <g id="meta-row" transform="translate(0 256)">
+      <rect x="0" y="0" width="160" height="36" rx="10" fill="#11131b" stroke="#252a3a" stroke-width="1.2"/>
+      <text x="80" y="24" text-anchor="middle" fill="#e4e4e7"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="18" font-weight="600">5 Live Stations</text>
+
+      <rect x="172" y="0" width="218" height="36" rx="10" fill="#11131b" stroke="#252a3a" stroke-width="1.2"/>
+      <text x="281" y="24" text-anchor="middle" fill="#e4e4e7"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="18" font-weight="600">Camera + Projector</text>
+
+      <rect x="402" y="0" width="156" height="36" rx="10" fill="#11131b" stroke="#252a3a" stroke-width="1.2"/>
+      <text x="480" y="24" text-anchor="middle" fill="#e4e4e7"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="18" font-weight="600">Canvas 2D</text>
+    </g>
+  </g>
+
+  <!-- Right column: Live Stage Projection Composition (Project-native visual proof) -->
+  <g id="stage-frame">
+    <rect x="676" y="42" width="472" height="316" rx="18" fill="#000000"/>
+
+    <g clip-path="url(#stage-clip)">
+      <!-- Ambient projection spill -->
+      <rect x="676" y="42" width="472" height="316" fill="url(#stage-glow)"/>
+
+      <!-- Stage floor perspective lines -->
+      <path d="M696 312 H1128 M734 292 H1090 M912 268 L774 344 M912 268 L1050 344"
+            stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2"/>
+
+      <!-- Dual branching spotlight beams (Zombie Vote cue) -->
+      <polygon points="826,44 720,312 886,312" fill="url(#beam-left)"/>
+      <polygon points="998,44 938,312 1104,312" fill="url(#beam-right)"/>
+
+      <!-- Voice aurora waveform sweeping across cyclorama -->
+      <path d="M676 198 C736 144, 796 236, 868 176 C936 120, 1014 226, 1148 156"
+            fill="none" stroke="url(#voice-ribbon)" stroke-width="4" stroke-linecap="round"/>
+      <path d="M676 218 C754 186, 822 146, 902 198 C980 248, 1052 162, 1148 192"
+            fill="none" stroke="#c084fc" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+
+      <!-- Superpower orbital rings & lightning arc around performer -->
+      <ellipse cx="912" cy="182" rx="112" ry="36" transform="rotate(-16 912 182)"
+               fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.8"/>
+      <ellipse cx="912" cy="182" rx="94" ry="30" transform="rotate(20 912 182)"
+               fill="none" stroke="#7dd3fc" stroke-opacity="0.4" stroke-width="1.4"/>
+      <path d="M744 172 L788 156 L812 170 L848 158 M976 164 L1018 148 L1042 166 L1088 152"
+            fill="none" stroke="#7dd3fc" stroke-opacity="0.85" stroke-width="2.4"
+            stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Rebel Shadow contrary offset figure (left of center, amber rim) -->
+      <g id="rebel-shadow-cue" opacity="0.92">
+        <circle cx="806" cy="144" r="14" fill="#08090d" stroke="url(#rim-amber)" stroke-width="2.2"/>
+        <path d="M792 266 L800 174 L770 144 M824 266 L812 174 L840 162 M796 174 H816"
+              fill="none" stroke="url(#rim-amber)" stroke-width="3"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Avatar 2D puppet rig (right of center, emerald nodes) -->
+      <g id="avatar-rig-cue" opacity="0.94">
+        <polygon points="1032,124 1046,140 1032,156 1018,140"
+                 fill="#064e3b" stroke="#6ee7b7" stroke-width="2"/>
+        <polygon points="1014,166 1050,166 1042,216 1022,216"
+                 fill="#065f46" fill-opacity="0.7" stroke="#34d399" stroke-width="2"/>
+        <path d="M1014 170 L988 188 L976 166 M1050 170 L1076 186 L1092 162 M1024 216 L1014 264 M1040 216 L1052 264"
+              fill="none" stroke="#6ee7b7" stroke-width="2.8"
+              stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="1014" cy="170" r="3.5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <circle cx="1050" cy="170" r="3.5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <circle cx="976" cy="166" r="3.5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <circle cx="1092" cy="162" r="3.5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <circle cx="1014" cy="264" r="3.5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <circle cx="1052" cy="264" r="3.5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+      </g>
+
+      <!-- Center live performer covered by Actor Blackout Mask (pure #000000) -->
+      <g id="actor-blackout-mask">
+        <circle cx="912" cy="136" r="21" fill="#000000" stroke="#e4e4e7" stroke-opacity="0.82" stroke-width="1.8" stroke-dasharray="5 4"/>
+        <path d="M876 286 L886 176 C887 166 896 160 912 160 C928 160 937 166 938 176 L948 286 Z"
+              fill="#000000" stroke="#e4e4e7" stroke-opacity="0.82" stroke-width="1.8" stroke-dasharray="5 4"/>
+      </g>
+
+      <!-- Floating firefly / energy sparks -->
+      <circle cx="752" cy="112" r="2.8" fill="#f5d0fe"/>
+      <circle cx="860" cy="96" r="2.4" fill="#bae6fd"/>
+      <circle cx="970" cy="104" r="2.8" fill="#fde68a"/>
+      <circle cx="1084" cy="116" r="2.5" fill="#6ee7b7"/>
+      <circle cx="882" cy="248" r="2.2" fill="#7dd3fc"/>
+
+      <!-- Top stage cue bar inside frame -->
+      <rect x="696" y="60" width="212" height="30" rx="15" fill="#11131b" fill-opacity="0.92" stroke="#2c3144" stroke-width="1"/>
+      <circle cx="714" cy="75" r="4.5" fill="#ef4444"/>
+      <text x="728" y="80" fill="#e4e4e7"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            font-size="16" font-weight="600">PROJECTOR #000000</text>
+
+      <!-- Bottom mask label inside frame -->
+      <rect x="786" y="308" width="252" height="32" rx="16" fill="#11131b" fill-opacity="0.94" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.2"/>
+      <text x="912" y="330" text-anchor="middle" fill="#e0f2fe"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+            font-size="18" font-weight="600">Actor Blackout Mask</text>
+    </g>
+
+    <!-- Proscenium frame border -->
+    <rect x="676" y="42" width="472" height="316" rx="18" fill="none" stroke="#2a3044" stroke-width="1.6"/>
+  </g>
+</svg>
