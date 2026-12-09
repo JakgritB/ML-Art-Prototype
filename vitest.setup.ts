@@ -10,6 +10,14 @@ if (typeof HTMLMediaElement !== 'undefined') {
   });
 }
 
+if (typeof HTMLCanvasElement !== 'undefined') {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  });
+}
+
 afterEach(() => {
   cleanup();
 });

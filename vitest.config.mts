@@ -11,7 +11,7 @@ export default defineConfig({
   },
   test: {
     pool: 'vmThreads',
-    environment: 'jsdom',
+    environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     exclude: ['node_modules', '.next', 'e2e'],

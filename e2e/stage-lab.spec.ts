@@ -182,11 +182,11 @@ test.describe('Puppydoo Puppa App Shell & Hub smoke tests', () => {
     await settingsDialog.getByRole('button', { name: 'Camera Mode' }).click();
     await expect(shell).toHaveAttribute('data-display-mode', 'ipad');
 
-    // Exercise pause and resume using the game, which needs no physical sensor.
-    await page.goto('/stations/zombie-vote');
+    // Exercise pause and resume using Voice (fake mic stream, no MediaPipe/WebGL init needed).
+    await page.goto('/stations/voice');
     await page.getByRole('button', { name: 'เริ่มเล่น' }).click();
-    const gameShell = page.locator('[data-station-shell="zombie-vote"]');
-    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'active', { timeout: 60000 });
+    const voiceShell = page.locator('[data-station-shell="voice"]');
+    await expect(voiceShell).toHaveAttribute('data-lifecycle-phase', 'active', { timeout: 15_000 });
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
@@ -200,11 +200,11 @@ test.describe('Puppydoo Puppa App Shell & Hub smoke tests', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'paused');
+    await expect(voiceShell).toHaveAttribute('data-lifecycle-phase', 'paused');
     const resumeBtn = page.getByRole('button', { name: 'เริ่มต่อ' });
     await expect(resumeBtn).toBeVisible();
     await resumeBtn.click();
-    await expect(gameShell).toHaveAttribute('data-lifecycle-phase', 'active', { timeout: 60000 });
+    await expect(voiceShell).toHaveAttribute('data-lifecycle-phase', 'active', { timeout: 15_000 });
 
     expect(consoleErrors).toEqual([]);
   });

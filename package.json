@@ -9,7 +9,11 @@
     "typecheck": "tsc --noEmit",
     "check:invariants": "node scripts/check-invariants.mjs",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:watch": "vitest",
+    "test:changed": "vitest run --changed",
+    "test:lib": "vitest run src/lib",
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test e2e/stage-lab.spec.ts"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.3.0",
